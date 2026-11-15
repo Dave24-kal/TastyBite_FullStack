@@ -10,6 +10,10 @@ import 'screens/Splash/splash_screen.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Initialize cart before starting the app
+  final cartProvider = CartProvider();
+  await cartProvider.loadCart();
+
   runApp(
     MultiProvider(
       providers: [
@@ -19,8 +23,8 @@ Future<void> main() async {
         ChangeNotifierProvider(
           create: (_) => FoodProvider(),
         ),
-        ChangeNotifierProvider(
-          create: (_) => CartProvider()..loadCart(),
+        ChangeNotifierProvider.value(
+          value: cartProvider,
         ),
       ],
       child: const RestourantApp(),

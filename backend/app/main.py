@@ -7,6 +7,14 @@ app = FastAPI(title="TastyBite API")
 
 app.add_middleware(
     CORSMiddleware,
+    # DEVELOPMENT: Allow all origins for testing
+    # PRODUCTION: Restrict to specific domains:
+    # allow_origins=[
+    #     "http://localhost:8080",      # Flutter web dev
+    #     "http://localhost:5173",      # React admin dev
+    #     "https://yourdomain.com",     # Production frontend
+    #     "https://admin.yourdomain.com"  # Production admin
+    # ],
     allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
