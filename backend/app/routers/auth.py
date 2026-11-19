@@ -15,7 +15,9 @@ from app.schemas.user import (
     TokenResponse,
     UserCreate,
     UserResponse, 
-    UserLogin
+    UserLogin,
+    ForgotPasswordRequest,
+    ResetPasswordRequest
 )
 
 
@@ -116,3 +118,97 @@ def read_current_user(
     current_user: User = Depends(get_current_user),
 ):
     return current_user
+
+
+
+@router.post(
+    "/forgot-password",
+    status_code=status.HTTP_200_OK
+)
+def forgot_password(
+    request_data: ForgotPasswordRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Request a password reset email.
+    
+    Returns the same response whether the email exists or not
+    (security best practice to avoid account enumeration).
+    """
+    from app.core.security import create_reset_token_for_user
+    
+    normalized_email = str(request_data.email).lower().strip()
+    
+    # Find user by email
+    user = db.scalar(
+        select(User).where(User.email == normalized_email)
+    )
+    
+    # SECURITY: Always return success, even if email doesn't exist
+    # This prevents attackers from discovering which emails are registered
+    if user is None:
+        return {
+            "message": "If that email exists, a reset link has been sent."
+        }
+    
+    # Generate and store reset token
+    token = create_reset_token_for_user(user, db)
+    
+    # TODO: Send email with reset token
+    # For now, we'll just return success
+    # In STEP 4, we'll implement email sending
+    
+    # DEVELOPMENT ONLY: Print token to console for testing
+    print(f"\n{'='*60}")
+    print(f"PASSWORD RESET TOKEN (DEV MODE)")
+    print(f"{'='*60}")
+    print(f"Email: {user.email}")
+    print(f"Token: {token}")
+    print(f"Expires in: 30 minutes")
+    print(f"{'='*60}\n")
+    
+    return {
+        "message": "If that email exists, a reset link has been sent."
+    }
+
+
+@router.post(
+    "/reset-password",
+    status_code=status.HTTP_200_OK
+)
+def reset_password(
+    request_data: ResetPasswordRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Reset password using a valid reset token.
+    
+    The token must be valid and not expired.
+    """
+    from app.core.security import (
+        verify_reset_token,
+        clear_reset_token,
+        hash_password
+    )
+    
+    # Verify the token and get the user
+    user = verify_reset_token(request_data.token, db)
+    
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset token"
+        )
+    
+    # Hash the new password
+    new_password_hash = hash_password(request_data.new_password)
+    
+    # Update user's password
+    user.password_hash = new_password_hash
+    
+    # Clear the reset token (single-use)
+    clear_reset_token(user, db)
+    
+    return {
+        "message": "Password has been reset successfully. You can now log in."
+    }
