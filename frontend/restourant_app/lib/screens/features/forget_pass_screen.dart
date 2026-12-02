@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../widgets/app_text_field.dart';
+import '../../core/services/authentication_service.dart';
+import '../../providers/auth_provider.dart';
+import 'reset_password_screen.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -14,6 +18,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _emailController = TextEditingController();
   final FocusNode _emailFocusNode = FocusNode();
+  final AuthenticationService _authService = AuthenticationService();
   bool _isLoading = false;
 
   @override
@@ -31,38 +36,92 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     setState(() {
       _isLoading = true;
     });
-    await Future.delayed(const Duration(seconds: 2));
-    setState(() {
-      _isLoading = false;
-    });
-    _showSuccessDialog();
+
+    try {
+      await _authService.resetPassword(
+        email: _emailController.text.trim(),
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+      });
+
+      _showSuccessDialog();
+    } on AuthException catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+      });
+
+      String message;
+      if (e.code == 'invalid-email') {
+        message = 'Please enter a valid email address.';
+      } else if (e.code == 'network-request-failed') {
+        message = 'Please check your internet connection.';
+      } else {
+        message = 'Something went wrong. Please try again.';
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Something went wrong. Please try again.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   void _showSuccessDialog() {
     showDialog(
       context: context,
-
       builder: (context) {
         return AlertDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
-
           title: const Text("Email Sent"),
-
           content: Text(
-            "A password reset link has been sent to\n${_emailController.text}",
+            "A password reset link has been sent to\n${_emailController.text}\n\n"
+            "Please check your email and click the link to reset your password.",
           ),
-
           actions: [
             TextButton(
               onPressed: () {
                 Navigator.pop(context);
-
                 Navigator.pop(context);
               },
-
               child: const Text("Back to Sign In"),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const ResetPasswordScreen(),
+                  ),
+                );
+              },
+              child: const Text(
+                "Enter Token Manually",
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         );

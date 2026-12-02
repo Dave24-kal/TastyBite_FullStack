@@ -179,6 +179,9 @@ Future<void> signOut() async {
     case 'invalid-server-response':
       return 'The server returned an invalid response.';
 
+    case 'invalid-token':
+      return 'This reset link is invalid or has expired. Please request a new one.';
+
     default:
       return 'Unable to create your account. Please try again.';
   }

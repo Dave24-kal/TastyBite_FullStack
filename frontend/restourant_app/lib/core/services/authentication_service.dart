@@ -248,7 +248,95 @@ Future<Map<String, dynamic>> getCurrentUser() async {
   Future<void> resetPassword({
     required String email,
   }) async {
-    throw AuthException('password-reset-not-connected');
+    final url = Uri.parse(
+      '${ApiConfig.baseUrl}/auth/forgot-password',
+    );
+
+    try {
+      final response = await http
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'email': email.trim().toLowerCase(),
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      debugPrint(
+        'Forgot password response: ${response.statusCode}',
+      );
+
+      if (response.statusCode == 200) {
+        return;
+      }
+
+      if (response.statusCode == 422) {
+        throw AuthException('invalid-email');
+      }
+
+      throw AuthException('server-error');
+    } on AuthException {
+      rethrow;
+    } on TimeoutException {
+      debugPrint('Forgot password request timed out.');
+      throw AuthException('network-request-failed');
+    } catch (e) {
+      debugPrint('Forgot password request failed: $e');
+      throw AuthException('network-request-failed');
+    }
+  }
+
+  Future<void> confirmPasswordReset({
+    required String token,
+    required String newPassword,
+  }) async {
+    final url = Uri.parse(
+      '${ApiConfig.baseUrl}/auth/reset-password',
+    );
+
+    try {
+      final response = await http
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'token': token.trim(),
+              'new_password': newPassword,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      debugPrint(
+        'Reset password response: ${response.statusCode}',
+      );
+
+      if (response.statusCode == 200) {
+        return;
+      }
+
+      if (response.statusCode == 400) {
+        throw AuthException('invalid-token');
+      }
+
+      if (response.statusCode == 422) {
+        throw AuthException('invalid-data');
+      }
+
+      throw AuthException('server-error');
+    } on AuthException {
+      rethrow;
+    } on TimeoutException {
+      debugPrint('Reset password request timed out.');
+      throw AuthException('network-request-failed');
+    } catch (e) {
+      debugPrint('Reset password request failed: $e');
+      throw AuthException('network-request-failed');
+    }
   }
 
   Future<bool> isSignedIn() async {

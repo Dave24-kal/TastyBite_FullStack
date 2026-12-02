@@ -136,6 +136,7 @@ def forgot_password(
     (security best practice to avoid account enumeration).
     """
     from app.core.security import create_reset_token_for_user
+    from app.core.email_service import send_password_reset_email
     
     normalized_email = str(request_data.email).lower().strip()
     
@@ -154,18 +155,18 @@ def forgot_password(
     # Generate and store reset token
     token = create_reset_token_for_user(user, db)
     
-    # TODO: Send email with reset token
-    # For now, we'll just return success
-    # In STEP 4, we'll implement email sending
+    # Send password reset email
+    email_sent = send_password_reset_email(user.email, token)
     
-    # DEVELOPMENT ONLY: Print token to console for testing
-    print(f"\n{'='*60}")
-    print(f"PASSWORD RESET TOKEN (DEV MODE)")
-    print(f"{'='*60}")
-    print(f"Email: {user.email}")
-    print(f"Token: {token}")
-    print(f"Expires in: 30 minutes")
-    print(f"{'='*60}\n")
+    if not email_sent:
+        # DEVELOPMENT MODE: Print token to console if email fails
+        print(f"\n{'='*60}")
+        print(f"PASSWORD RESET TOKEN (EMAIL NOT SENT)")
+        print(f"{'='*60}")
+        print(f"Email: {user.email}")
+        print(f"Token: {token}")
+        print(f"Expires in: 30 minutes")
+        print(f"{'='*60}\n")
     
     return {
         "message": "If that email exists, a reset link has been sent."
