@@ -3,6 +3,7 @@ import '../../core/theme/app_colors.dart';
 import '../../widgets/app_text_field.dart';
 import '../features/sign_up_screen.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/google_sign_in_button.dart';
 import 'package:provider/provider.dart';
 import 'home_screen.dart';
 
@@ -105,6 +106,40 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   );
 }
 }
+
+  // Google sign-up: name and email come from Google, no phone or password
+  // needed. Signs in instead if the account already exists.
+  Future<void> _signUpWithGoogle(String idToken) async {
+    if (!_isTermsAccepted) {
+      _showError('Please accept the Terms & Conditions.');
+      return;
+    }
+
+    final authProvider = context.read<AuthProvider>();
+
+    final success = await authProvider.signInWithGoogle(idToken: idToken);
+
+    if (!mounted) return;
+
+    if (success) {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+        (route) => false,
+      );
+    } else {
+      _showError(
+        authProvider.errorMessage ?? 'Google sign-up failed. Please try again.',
+      );
+    }
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -265,7 +300,9 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                       return 'Please enter your email address';
                     }
 
-                    if (!value.contains('@') || !value.contains('gmail.com')) {
+                    // Any valid address, not only Gmail.
+                    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                        .hasMatch(value.trim())) {
                       return 'Please enter a valid email address';
                     }
 
@@ -448,6 +485,14 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         ],
       ),
                   ),
+                ),
+                const SizedBox(height: 20),
+                const OrDivider(),
+                const SizedBox(height: 20),
+                GoogleSignInButton(
+                  enabled: !isloading,
+                  onIdToken: _signUpWithGoogle,
+                  onError: _showError,
                 ),
                 const SizedBox(height: 24),
                 Row(

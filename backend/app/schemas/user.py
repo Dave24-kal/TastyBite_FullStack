@@ -41,13 +41,18 @@ class UserResponse(BaseModel):
 
     id: int
     full_name: str
-    phone: str
+    phone: str | None = None
     email: EmailStr
     role: str
 
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+
+
+class GoogleAuthRequest(BaseModel):
+    # The Google ID token (a JWT) the app received from Google sign-in.
+    id_token: str = Field(min_length=1)
 
 
 class ForgotPasswordRequest(BaseModel):

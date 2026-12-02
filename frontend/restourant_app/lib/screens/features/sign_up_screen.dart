@@ -5,6 +5,7 @@ import '../../widgets/app_text_field.dart';
 import '../features/forget_pass_screen.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/google_sign_in_button.dart';
 import 'home_screen.dart';
 
 class SignUpScreen extends StatefulWidget {
@@ -57,16 +58,38 @@ class _SignUpScreenState extends State<SignUpScreen> {
       (route) => false,
     );
   } else {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          authProvider.errorMessage ??
-              'Unable to sign in. Please try again.',
-        ),
-      ),
+    _showError(
+      authProvider.errorMessage ?? 'Unable to sign in. Please try again.',
     );
   }
 }
+
+  Future<void> _signInWithGoogle(String idToken) async {
+    final authProvider = context.read<AuthProvider>();
+
+    final success = await authProvider.signInWithGoogle(idToken: idToken);
+
+    if (!mounted) return;
+
+    if (success) {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+        (route) => false,
+      );
+    } else {
+      _showError(
+        authProvider.errorMessage ?? 'Google sign-in failed. Please try again.',
+      );
+    }
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
   @override
   Widget build(BuildContext context) {
     final isLoading = context.watch<AuthProvider>().isLoading;
@@ -168,7 +191,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       return 'Please enter your email address';
                     }
 
-                    if (!value.contains('@') || !value.contains('gmail.com')) {
+                    // Any valid address, not only Gmail.
+                    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                        .hasMatch(value.trim())) {
                       return 'Please enter a valid email address';
                     }
 
@@ -300,6 +325,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
           ),
   ),
 ),
+                const SizedBox(height: 20),
+                const OrDivider(),
+                const SizedBox(height: 20),
+                GoogleSignInButton(
+                  enabled: !isLoading,
+                  onIdToken: _signInWithGoogle,
+                  onError: _showError,
+                ),
                 const SizedBox(height: 24),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,

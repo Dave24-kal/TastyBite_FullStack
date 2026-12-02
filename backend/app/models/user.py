@@ -20,9 +20,10 @@ class User(Base):
         nullable=False
 )
 
-    phone: Mapped[str] = mapped_column(
+    # Nullable: users who sign up with Google have no phone until they add one.
+    phone: Mapped[str | None] = mapped_column(
         String(20),
-        nullable=False,
+        nullable=True,
         unique= True
 )
 
@@ -38,11 +39,20 @@ class User(Base):
         server_default="customer"
 )    
        
-    password_hash: Mapped[str] = mapped_column(
+    # Nullable: Google-only accounts have no password (they can set one via
+    # "Forgot password").
+    password_hash: Mapped[str | None] = mapped_column(
         String(255),
-        nullable=False
+        nullable=True
 )
-    
+
+    # Google's stable account ID (the ID token's "sub" claim).
+    google_id: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+        unique=True,
+    )
+
     reset_token: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,

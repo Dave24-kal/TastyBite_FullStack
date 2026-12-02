@@ -31,3 +31,12 @@ if not DATABASE_URL:
 
 if not JWT_SECRET_KEY:
     raise RuntimeError("JWT_SECRET_KEY is not configured.")
+
+# Google sign-in: comma-separated OAuth client IDs whose ID tokens we accept.
+# Use the *Web* client ID (Android sends it as serverClientId, so its tokens
+# carry that audience too).
+GOOGLE_CLIENT_IDS = [
+    client_id.strip()
+    for client_id in os.getenv("GOOGLE_CLIENT_IDS", "").split(",")
+    if client_id.strip()
+]

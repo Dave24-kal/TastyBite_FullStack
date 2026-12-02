@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/api_config.dart';
+import 'google_sign_in_service.dart';
 
 class AuthException implements Exception {
   final String code;
@@ -174,40 +175,10 @@ Future<Map<String, dynamic>> getCurrentUser() async {
     );
 
     if (response.statusCode == 200) {
-      final responseData = jsonDecode(response.body);
-
-      final accessToken = responseData['access_token'];
-
-      if (accessToken is! String || accessToken.isEmpty) {
-        throw AuthException('invalid-server-response');
-      }
-
-      final userData = responseData['user'];
-
-      if (userData is! Map<String, dynamic>) {
-        throw AuthException('invalid-server-response');
-      }
-
-      final loggedInEmail =
-          userData['email']?.toString() ??
-          email.trim().toLowerCase();
-
-      // Save the JWT securely.
-      await _secureStorage.write(
-        key: 'access_token',
-        value: accessToken,
+      await _saveSession(
+        jsonDecode(response.body),
+        fallbackEmail: email.trim().toLowerCase(),
       );
-
-      // Preserve the existing login-state information.
-      final prefs = await SharedPreferences.getInstance();
-
-      await prefs.setBool('auth_signed_in', true);
-
-      await prefs.setString(
-        'auth_current_email',
-        loggedInEmail,
-      );
-
       return;
     }
 
@@ -230,6 +201,102 @@ Future<Map<String, dynamic>> getCurrentUser() async {
     throw AuthException('network-request-failed');
   }
 }
+
+  /// Exchanges a Google ID token for a TastyBite session (signs in, or
+  /// creates the account on first use).
+  Future<void> signInWithGoogle({
+    required String idToken,
+  }) async {
+    final url = Uri.parse(
+      '${ApiConfig.baseUrl}/auth/google',
+    );
+
+    try {
+      final response = await http
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'id_token': idToken,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      debugPrint(
+        'Google sign-in response: ${response.statusCode}',
+      );
+
+      if (response.statusCode == 200) {
+        await _saveSession(jsonDecode(response.body));
+        return;
+      }
+
+      if (response.statusCode == 401) {
+        throw AuthException('google-sign-in-failed');
+      }
+
+      if (response.statusCode == 409) {
+        throw AuthException('google-account-conflict');
+      }
+
+      if (response.statusCode == 503) {
+        throw AuthException('google-not-configured');
+      }
+
+      throw AuthException('server-error');
+    } on AuthException {
+      rethrow;
+    } on TimeoutException {
+      debugPrint('Google sign-in request timed out.');
+      throw AuthException('network-request-failed');
+    } catch (e) {
+      debugPrint('Google sign-in request failed: $e');
+      throw AuthException('network-request-failed');
+    }
+  }
+
+  /// Stores the JWT and login state from a /auth/login or /auth/google
+  /// response.
+  Future<void> _saveSession(
+    dynamic responseData, {
+    String? fallbackEmail,
+  }) async {
+    if (responseData is! Map<String, dynamic>) {
+      throw AuthException('invalid-server-response');
+    }
+
+    final accessToken = responseData['access_token'];
+
+    if (accessToken is! String || accessToken.isEmpty) {
+      throw AuthException('invalid-server-response');
+    }
+
+    final userData = responseData['user'];
+
+    if (userData is! Map<String, dynamic>) {
+      throw AuthException('invalid-server-response');
+    }
+
+    final loggedInEmail = userData['email']?.toString() ?? fallbackEmail ?? '';
+
+    // Save the JWT securely.
+    await _secureStorage.write(
+      key: 'access_token',
+      value: accessToken,
+    );
+
+    // Preserve the existing login-state information.
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setBool('auth_signed_in', true);
+
+    await prefs.setString(
+      'auth_current_email',
+      loggedInEmail,
+    );
+  }
      
  Future<void> signOut() async {
   // Remove the JWT from secure storage.
@@ -243,6 +310,10 @@ Future<Map<String, dynamic>> getCurrentUser() async {
   await prefs.setBool('auth_signed_in', false);
 
   await prefs.remove('auth_current_email');
+
+  // Also sign out of Google, so the next Google sign-in lets the user pick
+  // an account. Does nothing if Google sign-in was never used.
+  await GoogleSignInService.instance.signOut();
 }
 
   Future<void> resetPassword({

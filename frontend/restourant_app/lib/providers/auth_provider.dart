@@ -95,6 +95,44 @@ return true;
       return false;
     }
   }
+
+  /// Signs in (or creates the account) with a Google ID token.
+  Future<bool> signInWithGoogle({
+    required String idToken,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _authService.signInWithGoogle(idToken: idToken);
+
+      final userLoaded = await loadCurrentUser();
+
+      if (!userLoaded) {
+        await _authService.signOut();
+        _currentUser = null;
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } on AuthException catch (e) {
+      _isLoading = false;
+      _errorMessage = _getAuthErrorMessage(e);
+      notifyListeners();
+      return false;
+    } catch (e) {
+      _isLoading = false;
+      _errorMessage = 'Something went wrong. Please try again.';
+      notifyListeners();
+      return false;
+    }
+  }
+
   Future<bool> loadCurrentUser() async {
   _errorMessage = null;
   notifyListeners();
@@ -181,6 +219,15 @@ Future<void> signOut() async {
 
     case 'invalid-token':
       return 'This reset link is invalid or has expired. Please request a new one.';
+
+    case 'google-sign-in-failed':
+      return 'Google sign-in failed. Please try again.';
+
+    case 'google-account-conflict':
+      return 'This email is already linked to a different Google account.';
+
+    case 'google-not-configured':
+      return 'Google sign-in is not available right now.';
 
     default:
       return 'Unable to create your account. Please try again.';

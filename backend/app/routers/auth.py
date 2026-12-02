@@ -1,9 +1,12 @@
 from app.core.dependencies import get_current_user
 from fastapi import APIRouter, Depends, HTTPException, status
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token as google_id_token
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.config import GOOGLE_CLIENT_IDS
 from app.core.database import get_db
 from app.core.email_service import send_password_reset_email
 from app.core.security import (
@@ -21,6 +24,7 @@ from app.schemas.user import (
     UserResponse, 
     UserLogin,
     ForgotPasswordRequest,
+    GoogleAuthRequest,
     ResetPasswordRequest
 )
 
@@ -97,7 +101,9 @@ def login(
         select(User).where(User.email == normalized_email)
     )
 
-    if user is None or not verify_password(
+    # Google-only accounts have no password_hash; treat them like a wrong
+    # password (they can sign in with Google or set one via "Forgot password").
+    if user is None or user.password_hash is None or not verify_password(
         user_data.password,
         user.password_hash
     ):
@@ -116,6 +122,107 @@ def login(
         "token_type": "bearer",
         "user": user,
     }
+
+@router.post("/google", response_model=TokenResponse)
+def google_sign_in(
+    request_data: GoogleAuthRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Sign in or create an account with Google.
+
+    The app sends the ID token it got from Google. We verify its signature,
+    issuer, expiry and audience with Google's public keys, then find or
+    create the matching user and return our own JWT, exactly like /login.
+    """
+    if not GOOGLE_CLIENT_IDS:
+        print("❌ Google sign-in attempted but GOOGLE_CLIENT_IDS is not set in .env")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google sign-in is not configured on the server"
+        )
+
+    try:
+        claims = google_id_token.verify_oauth2_token(
+            request_data.id_token,
+            google_requests.Request(),
+            audience=GOOGLE_CLIENT_IDS,
+        )
+    except Exception as e:
+        # Bad signature, expired, wrong audience/issuer, or Google's key
+        # endpoint unreachable.
+        print(f"❌ Google ID token rejected: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Google sign-in. Please try again."
+        )
+
+    google_id = claims.get("sub")
+    email = str(claims.get("email") or "").lower().strip()
+
+    if not google_id or not email or claims.get("email_verified") is not True:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Your Google account email is not verified."
+        )
+
+    try:
+        user = db.scalar(select(User).where(User.google_id == google_id))
+
+        if user is None:
+            user = db.scalar(select(User).where(User.email == email))
+
+            if user is not None:
+                if user.google_id is not None:
+                    # This email is linked to a different Google account.
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="This email is linked to another Google account."
+                    )
+                # Existing email/password account: link it to Google.
+                # Safe because Google has verified the user owns this email.
+                user.google_id = google_id
+            else:
+                full_name = (claims.get("name") or email.split("@")[0]).strip()
+                user = User(
+                    full_name=full_name[:100],
+                    email=email,
+                    google_id=google_id,
+                    phone=None,
+                    password_hash=None,
+                )
+                db.add(user)
+
+            db.commit()
+            db.refresh(user)
+
+    except HTTPException:
+        raise
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists."
+        )
+    except SQLAlchemyError as e:
+        db.rollback()
+        print(f"❌ Google sign-in database error: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not sign in. Please try again later."
+        )
+
+    access_token = create_access_token(
+        user_id=user.id,
+        email=user.email,
+    )
+
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": user,
+    }
+
 
 @router.get("/me", response_model=UserResponse)
 def read_current_user(
