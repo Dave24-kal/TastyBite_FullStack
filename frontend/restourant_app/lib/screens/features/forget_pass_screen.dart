@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../widgets/app_text_field.dart';
 import '../../core/services/authentication_service.dart';
-import '../../providers/auth_provider.dart';
 import 'reset_password_screen.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
@@ -216,8 +214,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         return 'Please enter your email address';
                       }
 
-                      if (!value.contains('@') ||
-                          !value.contains('gmail.com')) {
+                      // Any valid address, not only Gmail.
+                      final emailPattern =
+                          RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+                      if (!emailPattern.hasMatch(value.trim())) {
                         return 'Please enter a valid email address';
                       }
 

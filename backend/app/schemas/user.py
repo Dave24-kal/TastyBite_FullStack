@@ -43,6 +43,11 @@ class UserResponse(BaseModel):
     full_name: str
     phone: str
     email: EmailStr
+    role: str
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -69,11 +74,7 @@ class ResetPasswordRequest(BaseModel):
             raise ValueError("Password must contain a special character")
 
         return value
-    role: str
 
-class UserLogin(BaseModel):
-    email: EmailStr
-    password: str
 
 class TokenResponse(BaseModel):
     access_token: str

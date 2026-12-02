@@ -1,8 +1,13 @@
+import hashlib
+import secrets
 from datetime import datetime, timedelta, timezone
 
 import jwt
 from pwdlib import PasswordHash
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from app.models.user import User
 from app.core.config import (
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES,
     JWT_ALGORITHM,
@@ -57,101 +62,79 @@ def create_access_token(user_id: int, email: str) -> str:
 # PASSWORD RESET TOKEN FUNCTIONS
 # ==============================================================================
 
-import secrets
-
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+RESET_TOKEN_EXPIRE_MINUTES = 30
 
 
 def generate_reset_token() -> str:
-    """
-    Generate a secure random token for password reset.
-    
-    Uses secrets.token_urlsafe() which generates a cryptographically
-    secure random token that is URL-safe (no special characters).
-    
-    Returns:
-        A 64-character random string
-    """
+    """Return a cryptographically secure, URL-safe 64-character token."""
+    # 48 random bytes -> 64 base64url characters.
     return secrets.token_urlsafe(48)
 
 
-def create_reset_token_for_user(user, db: Session) -> str:
+def _hash_reset_token(token: str) -> str:
     """
-    Create and store a password reset token for a user.
-    
-    The token expires after 30 minutes. Any previous reset token
-    is replaced with the new one.
-    
-    Args:
-        user: The User model instance
-        db: Database session
-    
-    Returns:
-        The generated reset token (to be sent via email)
+    Only the SHA-256 hash of a reset token is stored in the database, so a
+    leaked database row cannot be used to reset someone's password.
     """
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def create_reset_token_for_user(db: Session, user_id: int) -> str:
+    """
+    Create a reset token for the user, valid for 30 minutes, replacing any
+    previous one. Returns the plain token (to be emailed); stores its hash.
+    """
+    user = db.get(User, user_id)
+    if user is None:
+        raise ValueError(f"User {user_id} not found")
+
     token = generate_reset_token()
-    
-    # Token expires in 30 minutes
-    expires = datetime.now(timezone.utc) + timedelta(minutes=30)
-    
-    # Store token and expiration in database
-    user.reset_token = token
-    user.reset_token_expires = expires
-    
+
+    user.reset_token = _hash_reset_token(token)
+    user.reset_token_expires = datetime.now(timezone.utc) + timedelta(
+        minutes=RESET_TOKEN_EXPIRE_MINUTES
+    )
     db.commit()
-    
+
     return token
 
 
-def verify_reset_token(token: str, db: Session):
-    """
-    Verify a password reset token and return the user if valid.
-    
-    A token is valid if:
-    1. It exists in the database
-    2. It hasn't expired yet
-    
-    Args:
-        token: The reset token to verify
-        db: Database session
-    
-    Returns:
-        User object if token is valid, None otherwise
-    """
-    from app.models.user import User
-    
-    # Find user with this token
+def verify_reset_token(db: Session, token: str):
+    """Return the user owning `token` if it exists and has not expired, else None."""
+    if not token:
+        return None
+
     user = db.scalar(
-        select(User).where(User.reset_token == token)
+        select(User).where(User.reset_token == _hash_reset_token(token))
     )
-    
-    if user is None:
+
+    if user is None or user.reset_token_expires is None:
         return None
-    
-    # Check if token has expired
-    if user.reset_token_expires is None:
+
+    expires = user.reset_token_expires
+    # A TIMESTAMP (without time zone) column returns a naive datetime, and
+    # comparing naive with aware datetimes raises TypeError. Treat it as UTC.
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+
+    if datetime.now(timezone.utc) > expires:
         return None
-    
-    now = datetime.now(timezone.utc)
-    
-    if now > user.reset_token_expires:
-        # Token has expired
-        return None
-    
+
     return user
 
 
-def clear_reset_token(user, db: Session) -> None:
+def clear_reset_token(db: Session, user_id: int, commit: bool = True) -> None:
     """
-    Clear the reset token after successful password reset.
-    
-    This ensures the token can only be used once.
-    
-    Args:
-        user: The User model instance
-        db: Database session
+    Invalidate the user's reset token so it can only be used once.
+    Pass commit=False to commit it together with other changes (for example
+    the new password) in a single transaction.
     """
+    user = db.get(User, user_id)
+    if user is None:
+        return
+
     user.reset_token = None
     user.reset_token_expires = None
-    db.commit()
+
+    if commit:
+        db.commit()

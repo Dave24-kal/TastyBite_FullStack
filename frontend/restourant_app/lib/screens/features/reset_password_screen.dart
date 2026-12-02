@@ -291,7 +291,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     if (!value.contains(RegExp(r'[0-9]'))) {
                       return 'Password must contain at least one number';
                     }
-                    if (!value.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))) {
+                    // Same rule as the backend: any non-alphanumeric character.
+                    if (!value.contains(RegExp(r'[^A-Za-z0-9]'))) {
                       return 'Password must contain at least one special character';
                     }
 

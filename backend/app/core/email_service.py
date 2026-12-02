@@ -18,23 +18,34 @@ from app.core.config import (
     APP_URL,
 )
 
+SMTP_TIMEOUT_SECONDS = 15
+
+
+def _print_token_fallback(email: str, token: str, reason: str) -> None:
+    """DEVELOPMENT fallback: show the token in the server console."""
+    print(f"\n{'=' * 60}")
+    print(f"PASSWORD RESET TOKEN (EMAIL NOT SENT: {reason})")
+    print(f"{'=' * 60}")
+    print(f"Email:   {email}")
+    print(f"Token:   {token}")
+    print("Expires: in 30 minutes")
+    print(f"{'=' * 60}\n")
+
 
 def send_password_reset_email(email: str, token: str) -> bool:
     """
-    Send a password reset email with a reset link.
-    
-    Args:
-        email: Recipient's email address
-        token: Password reset token
-    
+    Send a password reset email containing the reset token and link.
+
+    Never raises. If the email can't be sent, the token is printed to the
+    console instead.
+
     Returns:
         True if email was sent successfully, False otherwise
     """
-    
+
     # Check if SMTP is configured
-    if not SMTP_HOST or not SMTP_USER or not SMTP_PASSWORD:
-        print("⚠️  SMTP not configured. Email will not be sent.")
-        print(f"   Token for {email}: {token}")
+    if not SMTP_HOST or not SMTP_USER or not SMTP_PASSWORD or not SMTP_FROM_EMAIL:
+        _print_token_fallback(email, token, "SMTP not configured in .env")
         return False
     
     # Create reset link
@@ -110,8 +121,8 @@ def send_password_reset_email(email: str, token: str) -> bool:
                     <a href="{reset_link}" class="button">Reset Password</a>
                 </div>
                 
-                <p>Or copy and paste this link into your browser:</p>
-                <div class="token">{reset_link}</div>
+                <p>Or open the TastyBite app, go to <strong>Forgot Password &rarr; Enter Token Manually</strong>, and paste this reset token:</p>
+                <div class="token">{token}</div>
                 
                 <p><strong>This link will expire in 30 minutes.</strong></p>
                 
@@ -138,7 +149,11 @@ def send_password_reset_email(email: str, token: str) -> bool:
     
     Click the link below to reset your password:
     {reset_link}
-    
+
+    Or open the TastyBite app, go to Forgot Password -> Enter Token Manually,
+    and paste this reset token:
+    {token}
+
     This link will expire in 30 minutes.
     
     If you didn't request a password reset, you can safely ignore this email.
@@ -165,16 +180,26 @@ def send_password_reset_email(email: str, token: str) -> bool:
         msg.attach(part2)
         
         # Connect to SMTP server and send
-        with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as server:
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT_SECONDS) as server:
             server.starttls()  # Enable TLS encryption
             server.login(SMTP_USER, SMTP_PASSWORD)
             server.send_message(msg)
-        
+
         print(f"✅ Password reset email sent to {email}")
         return True
-        
+
+    except smtplib.SMTPAuthenticationError as e:
+        print(f"❌ SMTP login rejected: {e}")
+        print(
+            "   Gmail needs an App Password (2-Step Verification on, then "
+            "https://myaccount.google.com/apppasswords), not your normal password."
+        )
+        _print_token_fallback(email, token, "SMTP authentication failed")
+        return False
+
     except Exception as e:
-        print(f"❌ Failed to send email to {email}: {str(e)}")
+        print(f"❌ Failed to send email to {email}: {e!r}")
+        _print_token_fallback(email, token, type(e).__name__)
         return False
 
 
@@ -252,7 +277,7 @@ def send_welcome_email(email: str, full_name: str) -> bool:
         part = MIMEText(html_body, 'html')
         msg.attach(part)
         
-        with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as server:
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT_SECONDS) as server:
             server.starttls()
             server.login(SMTP_USER, SMTP_PASSWORD)
             server.send_message(msg)

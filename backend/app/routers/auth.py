@@ -1,14 +1,18 @@
 from app.core.dependencies import get_current_user
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.email_service import send_password_reset_email
 from app.core.security import (
+    clear_reset_token,
     create_access_token,
+    create_reset_token_for_user,
     hash_password,
-    verify_password
+    verify_password,
+    verify_reset_token,
 )
 from app.models.user import User
 from app.schemas.user import (
@@ -131,46 +135,37 @@ def forgot_password(
 ):
     """
     Request a password reset email.
-    
+
     Returns the same response whether the email exists or not
     (security best practice to avoid account enumeration).
     """
-    from app.core.security import create_reset_token_for_user
-    from app.core.email_service import send_password_reset_email
-    
+    message = {"message": "If that email exists, a reset link has been sent."}
+
     normalized_email = str(request_data.email).lower().strip()
-    
-    # Find user by email
+
     user = db.scalar(
         select(User).where(User.email == normalized_email)
     )
-    
-    # SECURITY: Always return success, even if email doesn't exist
-    # This prevents attackers from discovering which emails are registered
+
+    # SECURITY: Always return success, even if the email doesn't exist.
     if user is None:
-        return {
-            "message": "If that email exists, a reset link has been sent."
-        }
-    
-    # Generate and store reset token
-    token = create_reset_token_for_user(user, db)
-    
-    # Send password reset email
-    email_sent = send_password_reset_email(user.email, token)
-    
-    if not email_sent:
-        # DEVELOPMENT MODE: Print token to console if email fails
-        print(f"\n{'='*60}")
-        print(f"PASSWORD RESET TOKEN (EMAIL NOT SENT)")
-        print(f"{'='*60}")
-        print(f"Email: {user.email}")
-        print(f"Token: {token}")
-        print(f"Expires in: 30 minutes")
-        print(f"{'='*60}\n")
-    
-    return {
-        "message": "If that email exists, a reset link has been sent."
-    }
+        return message
+
+    try:
+        token = create_reset_token_for_user(db, user.id)
+    except SQLAlchemyError as e:
+        db.rollback()
+        print(f"❌ Could not store reset token: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not process the request. Please try again later."
+        )
+
+    # Never raises. If sending fails, the token is printed to the console
+    # so the flow can still be tested.
+    send_password_reset_email(user.email, token)
+
+    return message
 
 
 @router.post(
@@ -182,34 +177,30 @@ def reset_password(
     db: Session = Depends(get_db)
 ):
     """
-    Reset password using a valid reset token.
-    
-    The token must be valid and not expired.
+    Reset password using a valid, unexpired, single-use reset token.
     """
-    from app.core.security import (
-        verify_reset_token,
-        clear_reset_token,
-        hash_password
-    )
-    
-    # Verify the token and get the user
-    user = verify_reset_token(request_data.token, db)
-    
+    user = verify_reset_token(db, request_data.token.strip())
+
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or expired reset token"
         )
-    
-    # Hash the new password
-    new_password_hash = hash_password(request_data.new_password)
-    
-    # Update user's password
-    user.password_hash = new_password_hash
-    
-    # Clear the reset token (single-use)
-    clear_reset_token(user, db)
-    
+
+    try:
+        user.password_hash = hash_password(request_data.new_password)
+        # Clear the token in the same transaction as the password change,
+        # so the token can never outlive a successful reset.
+        clear_reset_token(db, user.id, commit=False)
+        db.commit()
+    except SQLAlchemyError as e:
+        db.rollback()
+        print(f"❌ Could not reset password: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not reset password. Please try again later."
+        )
+
     return {
         "message": "Password has been reset successfully. You can now log in."
     }
