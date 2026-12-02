@@ -22,13 +22,9 @@ function Sidebar() {
   <span>Order Management</span>
 </NavLink>
 
-  <a href="#" className="nav-link">Orders</a>
-
-  <a href="#" className="nav-link">Customers</a>
-
-  <p className="nav-heading">OTHER</p>
-
-  <a href="#" className="nav-link">Settings</a>
+  <NavLink to="/customers" className="nav-link">
+    Customers
+  </NavLink>
 </nav>
     </aside>
   )

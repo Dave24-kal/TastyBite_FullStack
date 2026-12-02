@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { getFoods, updateFood } from '../services/api'
+import { getFood, updateFood } from '../services/api'
+import ImageUploadField from '../components/ImageUploadField'
 
 function EditFood() {
   const { foodId } = useParams()
@@ -16,21 +17,14 @@ function EditFood() {
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
 
   // Load the existing food information
   useEffect(() => {
     async function loadFood() {
       try {
-        const foods = await getFoods()
-
-        const existingFood = foods.find(
-          (item) => item.id === Number(foodId)
-        )
-
-        if (!existingFood) {
-          throw new Error('Food not found.')
-        }
+        const existingFood = await getFood(foodId)
 
         setFood({
           name: existingFood.name,
@@ -157,21 +151,16 @@ function EditFood() {
           />
         </div>
 
-        <div className="form-group">
-          <label>Image URL</label>
-          <input
-            type="url"
-            name="image_url"
-            value={food.image_url}
-            onChange={handleChange}
-            placeholder="Enter food image URL"
-          />
-        </div>
+        <ImageUploadField
+          value={food.image_url}
+          onChange={(imageUrl) => setFood((previous) => ({ ...previous, image_url: imageUrl }))}
+          onUploadingChange={setUploading}
+        />
 
         <button
           type="submit"
           className="submit-button"
-          disabled={saving}
+          disabled={saving || uploading}
         >
           {saving ? 'Updating Food...' : 'Update Food'}
         </button>

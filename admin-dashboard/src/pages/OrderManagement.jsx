@@ -1,163 +1,139 @@
-import { Link } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
 import { getOrders } from '../services/api'
+import Pagination from '../components/Pagination'
+import useDebouncedValue from '../hooks/useDebouncedValue'
+
+const PAGE_SIZE = 20
+
+const STATUSES = ['pending', 'confirmed', 'preparing', 'ready', 'delivered', 'cancelled']
+
+function capitalize(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
 
 function OrderManagement() {
-  const [orders, setOrders] = useState([])
+  // Filters live in the URL (?page=2&status=pending&search=abebe), so the
+  // browser Back button and "View Details" -> back keep your place.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const page = Number(searchParams.get('page')) || 1
+  const statusFilter = searchParams.get('status') || 'all'
+  const urlSearch = searchParams.get('search') || ''
+
+  const [searchInput, setSearchInput] = useState(urlSearch)
+  const debouncedSearch = useDebouncedValue(searchInput)
+
+  const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
 
-  // Search and filter states
-  const [searchTerm, setSearchTerm] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
-
-  const [currentPage, setCurrentPage] = useState(1)
-  const ordersPerPage = 10
-
-  useEffect(() => {
-    async function loadOrders() {
-      try {
-        const data = await getOrders()
-        setOrders(data)
-      } catch (err) {
-        setError(err.message)
-      } finally {
-        setLoading(false)
+  function updateParams(changes) {
+    const next = new URLSearchParams(searchParams)
+    Object.entries(changes).forEach(([key, value]) => {
+      if (value === undefined || value === '' || value === 'all' || (key === 'page' && value === 1)) {
+        next.delete(key)
+      } else {
+        next.set(key, String(value))
       }
-    }
+    })
+    setSearchParams(next)
+  }
 
-    loadOrders()
-  }, [])
-  // Refresh orders from the backend
-const handleRefresh = async () => {
-  try {
-    setRefreshing(true)
+  // Typing in the search box: apply after a short pause, back to page 1.
+  useEffect(() => {
+    if (debouncedSearch.trim() !== urlSearch) {
+      updateParams({ search: debouncedSearch.trim(), page: 1 })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch])
+
+  const loadOrders = useCallback(async () => {
+    setLoading(true)
     setError('')
 
-    const data = await getOrders()
+    try {
+      const result = await getOrders({
+        page,
+        pageSize: PAGE_SIZE,
+        status: statusFilter,
+        search: urlSearch,
+      })
 
-    setOrders(data)
-  } catch (err) {
-    setError(err.message)
-  } finally {
-    setRefreshing(false)
-  }
-}
+      // A filter change can leave us past the last page.
+      if (page > result.pages) {
+        updateParams({ page: result.pages })
+        return
+      }
 
-  const filteredOrders = orders.filter((order) => {
-    const search = searchTerm.toLowerCase()
+      setData(result)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, statusFilter, urlSearch])
 
-    const matchesSearch =
-      order.id.toString().includes(search) ||
-      order.customer_name.toLowerCase().includes(search)
-
-    const matchesStatus =
-      statusFilter === 'all' || order.status === statusFilter
-
-    return matchesSearch && matchesStatus
-  })
-  // Calculate the positions of orders on the current page
-const indexOfLastOrder = currentPage * ordersPerPage
-
-const indexOfFirstOrder = indexOfLastOrder - ordersPerPage
-
-// Get only the orders belonging to the current page
-const currentOrders = filteredOrders.slice(
-  indexOfFirstOrder,
-  indexOfLastOrder
-)
-
-// Calculate the total number of pages
-const totalPages = Math.ceil(filteredOrders.length / ordersPerPage)
+  useEffect(() => {
+    loadOrders()
+  }, [loadOrders])
 
   function clearFilters() {
-  setSearchTerm('')
-  setStatusFilter('all')
-  setCurrentPage(1)
-}
-  // Move to the next page
-const nextPage = () => {
-  if (currentPage < totalPages) {
-    setCurrentPage(currentPage + 1)
-  }
-}
-
-// Move to the previous page
-const previousPage = () => {
-  if (currentPage > 1) {
-    setCurrentPage(currentPage - 1)
-  }
-}
-
-  if (loading) {
-    return <main className="dashboard-content">Loading orders...</main>
+    setSearchInput('')
+    setSearchParams(new URLSearchParams())
   }
 
-  if (error) {
-    return <main className="dashboard-content">Error: {error}</main>
-  }
+  const orders = data?.items ?? []
+  const hasFilters = statusFilter !== 'all' || urlSearch !== ''
 
   return (
     <main className="dashboard-content">
       <div className="page-heading order-page-heading">
-  <div>
-    <h2>Order Management</h2>
-    <p>View and manage customer orders.</p>
-  </div>
+        <div>
+          <h2>Order Management</h2>
+          <p>View and manage customer orders.</p>
+        </div>
 
-  <button
-    className="refresh-button"
-    onClick={handleRefresh}
-    disabled={refreshing}
-  >
-    {refreshing ? 'Refreshing...' : 'Refresh Orders'}
-  </button>
-</div>
+        <button className="refresh-button" onClick={loadOrders} disabled={loading}>
+          {loading ? 'Loading...' : 'Refresh Orders'}
+        </button>
+      </div>
 
       <div className="recent-orders">
-
-        <h2>All Orders ({filteredOrders.length})</h2>
+        <h2>
+          {hasFilters ? 'Matching Orders' : 'All Orders'}
+          {data ? ` (${data.total})` : ''}
+        </h2>
 
         {/* Search and filter controls */}
         <div className="order-filters">
-
           <input
             type="text"
-            placeholder="Search by order ID or customer name..."
-            value={searchTerm}
-            onChange={(e) => {
-  setSearchTerm(e.target.value)
-  setCurrentPage(1)
-}}
+            placeholder="Search by order ID, customer name or phone..."
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
           />
 
           <select
             value={statusFilter}
-            onChange={(e) => {
-  setStatusFilter(e.target.value)
-  setCurrentPage(1)
-}}
+            onChange={(event) => updateParams({ status: event.target.value, page: 1 })}
           >
             <option value="all">All Statuses</option>
-            <option value="pending">Pending</option>
-            <option value="confirmed">Confirmed</option>
-            <option value="preparing">Preparing</option>
-            <option value="ready">Ready</option>
-            <option value="delivered">Delivered</option>
-            <option value="cancelled">Cancelled</option>
+            {STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {capitalize(status)}
+              </option>
+            ))}
           </select>
 
-          <button
-            className="clear-filter-button"
-            onClick={clearFilters}
-          >
+          <button className="clear-filter-button" onClick={clearFilters} disabled={!hasFilters}>
             Clear Filters
           </button>
-
         </div>
 
-        <table>
+        {error && <p className="login-error">Error: {error}</p>}
+
+        <table className={loading ? 'table-loading' : undefined}>
           <thead>
             <tr>
               <th>Order ID</th>
@@ -171,32 +147,24 @@ const previousPage = () => {
           </thead>
 
           <tbody>
-            {currentOrders.map((order) => (
+            {orders.map((order) => (
               <tr key={order.id}>
                 <td>#{order.id}</td>
-
-                <td>{order.customer_name}</td>
-
+                <td>
+                  <Link to={`/customers/${order.user_id}`} className="table-link">
+                    {order.customer_name}
+                  </Link>
+                </td>
                 <td>{order.customer_phone}</td>
-
                 <td>{order.total_amount} ETB</td>
-
                 <td>
                   <span className={`status-badge status-${order.status}`}>
-                    {order.status.charAt(0).toUpperCase() +
-                      order.status.slice(1)}
+                    {capitalize(order.status)}
                   </span>
                 </td>
-
+                <td>{new Date(order.created_at).toLocaleString()}</td>
                 <td>
-                  {new Date(order.created_at).toLocaleString()}
-                </td>
-
-                <td>
-                  <Link
-                    to={`/orders/${order.id}`}
-                    className="edit-button"
-                  >
+                  <Link to={`/orders/${order.id}`} className="edit-button">
                     View Details
                   </Link>
                 </td>
@@ -205,34 +173,20 @@ const previousPage = () => {
           </tbody>
         </table>
 
-        {filteredOrders.length === 0 && (
-          <p>No matching orders found.</p>
+        {!loading && !error && orders.length === 0 && (
+          <p>{hasFilters ? 'No matching orders found.' : 'No orders yet.'}</p>
         )}
-        {/* Pagination Controls */}
-{filteredOrders.length > 0 && (
-  <div className="pagination">
 
-    <button
-      onClick={previousPage}
-      disabled={currentPage === 1}
-    >
-      Previous
-    </button>
-
-    <span>
-      Page {currentPage} of {totalPages}
-    </span>
-
-    <button
-      onClick={nextPage}
-      disabled={currentPage === totalPages}
-    >
-      Next
-    </button>
-
-  </div>
-)}
-
+        {data && (
+          <Pagination
+            page={data.page}
+            pages={data.pages}
+            total={data.total}
+            pageSize={data.page_size}
+            disabled={loading}
+            onPageChange={(nextPage) => updateParams({ page: nextPage })}
+          />
+        )}
       </div>
     </main>
   )

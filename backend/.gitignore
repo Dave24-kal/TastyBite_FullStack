@@ -3,3 +3,7 @@ __pycache__/
 .venv_backup/*.pyc
 .env
 .venv_backup/
+
+# Uploaded food images (user content, not source)
+uploads/
+.venv_py312_broken/

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/config/api_config.dart';
 import '../../core/services/api_client.dart';
 import '../../core/services/review_service.dart';
 import '../../providers/cart_provider.dart';
@@ -152,7 +153,8 @@ class _MealDetailsScreenState extends State<MealDetailsScreen> {
         widget.meal['description']?.toString() ??
         'No description available.';
 
-    final imageUrl = widget.meal['image_url']?.toString() ?? '';
+    final imageUrl =
+        ApiConfig.resolveImageUrl(widget.meal['image_url']?.toString());
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F8F8),

@@ -60,12 +60,15 @@ class OrderResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+OrderStatus = Literal[
+    "pending",
+    "confirmed",
+    "preparing",
+    "ready",
+    "delivered",
+    "cancelled",
+]
+
+
 class OrderStatusUpdate(BaseModel):
-    status: Literal[
-        "pending",
-        "confirmed",
-        "preparing",
-        "ready",
-        "delivered",
-        "cancelled",
-    ]
+    status: OrderStatus

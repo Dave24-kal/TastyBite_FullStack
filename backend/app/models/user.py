@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, String,func
+from sqlalchemy import BigInteger, Boolean, DateTime, String, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 class Base(DeclarativeBase):
@@ -45,6 +45,15 @@ class User(Base):
         String(255),
         nullable=True
 )
+
+    # Admins can disable a customer account; disabled users can't sign in
+    # or use an existing token.
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default="true",
+    )
 
     # Google's stable account ID (the ID token's "sub" claim).
     google_id: Mapped[str | None] = mapped_column(

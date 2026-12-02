@@ -1,13 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_admin
 from app.core.ratings import attach_ratings
+from app.core.uploads import delete_uploaded_image
 from app.models.food import Food
 from app.models.user import User
+from app.schemas.common import Page, PageParams, paginate
 from app.schemas.food_schema import FoodCreate, FoodResponse, FoodUpdate
 from app.models.order import OrderItem
 
@@ -27,16 +29,64 @@ def get_foods(db: Session = Depends(get_db)):
 
     return attach_ratings(db, foods)
 
-@router.get("/admin/all", response_model=list[FoodResponse])
+@router.get("/admin/all", response_model=Page[FoodResponse])
 def get_all_foods(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
+    params: PageParams = Depends(),
+    search: str | None = Query(None, max_length=100, description="Name or category"),
+    category: str | None = Query(None, max_length=100),
+    available: bool | None = Query(None, description="true / false; omit for all"),
 ):
+    """Admin: one page of foods (available or not), newest first."""
     statement = select(Food).order_by(Food.id.desc())
 
-    foods = db.scalars(statement).all()
+    search = (search or "").strip()
+    if search:
+        pattern = f"%{search}%"
+        statement = statement.where(
+            or_(Food.name.ilike(pattern), Food.category.ilike(pattern))
+        )
 
-    return attach_ratings(db, foods)
+    if category:
+        statement = statement.where(func.lower(Food.category) == category.strip().lower())
+
+    if available is not None:
+        statement = statement.where(Food.is_available.is_(available))
+
+    page = paginate(db, statement, params)
+    attach_ratings(db, page["items"])
+    return page
+
+
+@router.get("/admin/categories", response_model=list[str])
+def get_food_categories(
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    """Admin: distinct categories, for the filter dropdown."""
+    return db.scalars(
+        select(Food.category).distinct().order_by(Food.category)
+    ).all()
+
+
+@router.get("/admin/{food_id}", response_model=FoodResponse)
+def get_food_admin(
+    food_id: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    """Admin: a single food, including unavailable ones (for editing)."""
+    food = db.get(Food, food_id)
+
+    if food is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Food not found",
+        )
+
+    attach_ratings(db, [food])
+    return food
 
 
 @router.get("/{food_id}", response_model=FoodResponse)
@@ -104,9 +154,13 @@ def delete_food(
             ),
         )
 
+    old_image_url = food.image_url
+
     try:
         db.delete(food)
         db.commit()
+        # Only after the delete succeeded: remove its uploaded photo.
+        delete_uploaded_image(old_image_url)
     except IntegrityError:
         db.rollback()
         raise HTTPException(
@@ -128,14 +182,13 @@ def update_food(
     food = db.get(Food, food_id)
 
     if food is None:
-        from fastapi import HTTPException
-
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Food not found",
         )
 
     update_data = food_data.model_dump(exclude_unset=True)
+    old_image_url = food.image_url
 
     for field, value in update_data.items():
         setattr(food, field, value)
@@ -143,4 +196,9 @@ def update_food(
     db.commit()
     db.refresh(food)
 
+    # The photo was replaced or removed: delete the old uploaded file.
+    if "image_url" in update_data and food.image_url != old_image_url:
+        delete_uploaded_image(old_image_url)
+
+    attach_ratings(db, [food])
     return food

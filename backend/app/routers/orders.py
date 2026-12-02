@@ -1,8 +1,8 @@
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import get_db
@@ -10,9 +10,11 @@ from app.core.dependencies import get_current_admin, get_current_user
 from app.models.food import Food
 from app.models.order import Order, OrderItem
 from app.models.user import User
+from app.schemas.common import Page, PageParams, paginate
 from app.schemas.order_schema import (
     OrderCreate,
     OrderResponse,
+    OrderStatus,
     OrderStatusUpdate,
 )
 
@@ -111,21 +113,77 @@ def get_my_orders(
 
 @router.get(
     "/",
-    response_model=list[OrderResponse],
+    response_model=Page[OrderResponse],
 )
 def get_all_orders(
     db: Annotated[Session, Depends(get_db)],
     current_admin: Annotated[User, Depends(get_current_admin)],
+    params: Annotated[PageParams, Depends()],
+    status_filter: Annotated[
+        OrderStatus | None,
+        Query(alias="status", description="Only orders with this status"),
+    ] = None,
+    search: Annotated[
+        str | None,
+        Query(max_length=100, description="Order ID, customer name or phone"),
+    ] = None,
+    user_id: Annotated[
+        int | None,
+        Query(description="Only this customer's orders"),
+    ] = None,
 ):
-    orders = db.scalars(
+    """Admin: one page of orders, newest first, with optional filters."""
+    statement = (
         select(Order)
         .options(
             selectinload(Order.items).selectinload(OrderItem.food)
         )
-        .order_by(Order.created_at.desc())
-    ).all()
+        .order_by(Order.created_at.desc(), Order.id.desc())
+    )
 
-    return orders
+    if status_filter is not None:
+        statement = statement.where(Order.status == status_filter)
+
+    if user_id is not None:
+        statement = statement.where(Order.user_id == user_id)
+
+    search = (search or "").strip().lstrip("#")
+    if search:
+        pattern = f"%{search}%"
+        conditions = [
+            Order.customer_name.ilike(pattern),
+            Order.customer_phone.ilike(pattern),
+        ]
+        if search.isdigit():
+            conditions.append(Order.id == int(search))
+        statement = statement.where(or_(*conditions))
+
+    return paginate(db, statement, params)
+
+
+@router.get(
+    "/{order_id}",
+    response_model=OrderResponse,
+)
+def get_order(
+    order_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    current_admin: Annotated[User, Depends(get_current_admin)],
+):
+    """Admin: a single order with its items."""
+    order = db.scalar(
+        select(Order)
+        .options(selectinload(Order.items).selectinload(OrderItem.food))
+        .where(Order.id == order_id)
+    )
+
+    if order is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order not found",
+        )
+
+    return order
 
 
 @router.patch(

@@ -12,6 +12,8 @@ import ProtectedRoute from './components/ProtectedRoute'
 import EditFood from './pages/EditFood'
 import OrderManagement from './pages/OrderManagement'
 import OrderDetails from './pages/OrderDetails'
+import Customers from './pages/Customers'
+import CustomerDetails from './pages/CustomerDetails'
 
 function AdminLayout() {
   return (
@@ -42,6 +44,8 @@ function App() {
             <Route path="orders" element={<OrderManagement />} />
             <Route path="orders/:orderId" element={<OrderDetails />} />
             <Route path="foods/:foodId/edit" element={<EditFood />} />
+            <Route path="customers" element={<Customers />} />
+            <Route path="customers/:customerId" element={<CustomerDetails />} />
           </Route>
         </Route>
       </Routes>

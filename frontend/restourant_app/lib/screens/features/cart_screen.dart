@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/config/api_config.dart';
 import '../../providers/cart_provider.dart';
 import 'checkout_screen.dart';
 
@@ -31,8 +32,8 @@ class CartScreen extends StatelessWidget {
                       final name = item['name'] as String;
                       final price = item['price'] as double;
                       final quantity = item['quantity'] as int;
-                      final imageUrl =
-                          item['image_url'] as String? ?? '';
+                      final imageUrl = ApiConfig.resolveImageUrl(
+                          item['image_url'] as String?);
 
                       return Card(
                         margin: const EdgeInsets.only(bottom: 12),

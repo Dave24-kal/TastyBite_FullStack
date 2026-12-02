@@ -10,10 +10,9 @@ function RecentOrders() {
   useEffect(() => {
     async function loadRecentOrders() {
       try {
-        const data = await getOrders()
-
-        // Display only the five most recent orders.
-        setOrders(data.slice(0, 5))
+        // Only the five most recent orders are needed here.
+        const data = await getOrders({ page: 1, pageSize: 5 })
+        setOrders(data.items)
       } catch (err) {
         setError(err.message)
       } finally {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/config/api_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../providers/food_provider.dart';
 import 'profile_screen.dart';
@@ -577,7 +578,7 @@ final meals = searchFilteredFoods.where((meal) {
     child: (meal['image_url'] != null &&
             meal['image_url'].toString().isNotEmpty)
         ? Image.network(
-            meal['image_url'].toString(),
+            ApiConfig.resolveImageUrl(meal['image_url'].toString()),
             width: double.infinity,
             height: 105,
             fit: BoxFit.cover,

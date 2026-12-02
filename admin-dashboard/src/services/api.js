@@ -1,41 +1,114 @@
-const API_BASE_URL = 'http://127.0.0.1:8000'
+export const API_BASE_URL = 'http://127.0.0.1:8000'
 
-export async function getFoods() {
+// ---------------------------------------------------------------------------
+// Shared request helper
+// ---------------------------------------------------------------------------
+
+function getToken() {
   const token = sessionStorage.getItem('admin_token')
 
   if (!token) {
     throw new Error('Please sign in as an administrator.')
   }
 
-  const response = await fetch(`${API_BASE_URL}/foods/admin/all`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  })
-
-  if (!response.ok) {
-    throw new Error('Failed to fetch foods')
-  }
-
-  return await response.json()
+  return token
 }
-export async function adminLogin(email, password) {
-  const response = await fetch(`${API_BASE_URL}/auth/login`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      email,
-      password,
-    }),
+
+// Turn a FastAPI error body into one readable message.
+function errorMessage(data, fallback) {
+  if (Array.isArray(data?.detail)) {
+    return data.detail
+      .map((error) => String(error.msg || '').replace(/^Value error, /, ''))
+      .filter(Boolean)
+      .join(', ')
+  }
+
+  return data?.detail || fallback
+}
+
+// Build "?a=1&b=x" from an object, skipping empty values.
+function queryString(params = {}) {
+  const query = new URLSearchParams()
+
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      query.set(key, String(value))
+    }
   })
 
-  const data = await response.json()
+  const text = query.toString()
+  return text ? `?${text}` : ''
+}
+
+async function request(path, { method = 'GET', body, formData, auth = true, fallbackError } = {}) {
+  const headers = {}
+
+  if (auth) {
+    headers.Authorization = `Bearer ${getToken()}`
+  }
+
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+  }
+
+  let response
+
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers,
+      body: formData ?? (body !== undefined ? JSON.stringify(body) : undefined),
+    })
+  } catch {
+    throw new Error('Could not reach the server. Is the backend running?')
+  }
+
+  if (response.status === 401 && auth) {
+    // Token expired or invalid: send the admin back to the login page.
+    sessionStorage.removeItem('admin_token')
+    sessionStorage.removeItem('admin_user')
+    window.location.assign('/login')
+    throw new Error('Your session has expired. Please sign in again.')
+  }
+
+  const text = await response.text()
+  let data = null
+
+  if (text) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      data = null
+    }
+  }
 
   if (!response.ok) {
-    throw new Error(data.detail || 'Login failed')
+    throw new Error(errorMessage(data, fallbackError || `Request failed (${response.status}).`))
   }
+
+  return data
+}
+
+/**
+ * Image URLs from our own uploads are stored as paths ("/uploads/foods/x.jpg")
+ * so they work from any address; prefix them with the API address to display.
+ */
+export function resolveImageUrl(url) {
+  if (!url) return ''
+  return url.startsWith('/') ? `${API_BASE_URL}${url}` : url
+}
+
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
+
+export async function adminLogin(email, password) {
+  const data = await request('/auth/login', {
+    method: 'POST',
+    auth: false,
+    body: { email, password },
+    fallbackError: 'Login failed',
+  })
 
   if (data.user.role !== 'admin') {
     throw new Error('Access denied. Administrator account required.')
@@ -46,193 +119,152 @@ export async function adminLogin(email, password) {
 
   return data.user
 }
-export async function createFood(food) {
-  const token = sessionStorage.getItem('admin_token')
 
-  if (!token) {
-    throw new Error('Please sign in as an administrator.')
+// ---------------------------------------------------------------------------
+// Foods
+// ---------------------------------------------------------------------------
+
+/**
+ * One page of foods. Returns { items, total, page, page_size, pages }.
+ * Filters: search (name/category), category, available (true/false).
+ */
+export function getFoods({ page = 1, pageSize = 20, search, category, available } = {}) {
+  return request(
+    `/foods/admin/all${queryString({ page, page_size: pageSize, search, category, available })}`,
+    { fallbackError: 'Failed to fetch foods.' },
+  )
+}
+
+export function getFood(foodId) {
+  return request(`/foods/admin/${foodId}`, { fallbackError: 'Food not found.' })
+}
+
+export function getFoodCategories() {
+  return request('/foods/admin/categories', { fallbackError: 'Failed to fetch categories.' })
+}
+
+function foodPayload(food) {
+  return {
+    ...food,
+    price: Number(food.price),
+    image_url: food.image_url?.trim() || null,
   }
+}
 
-  const response = await fetch(`${API_BASE_URL}/foods/`, {
+export function createFood(food) {
+  return request('/foods/', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      ...food,
-      price: Number(food.price),
-      image_url: food.image_url.trim() || null,
-      is_available: true,
-    }),
+    body: { ...foodPayload(food), is_available: true },
+    fallbackError: 'Failed to create food.',
   })
-
-  const data = await response.json()
-
-  if (!response.ok) {
-    const message = Array.isArray(data.detail)
-      ? data.detail.map((error) => error.msg).join(', ')
-      : data.detail || 'Failed to create food.'
-
-    throw new Error(message)
-  }
-
-  return data
 }
-export async function updateFood(foodId, food) {
-  const token = sessionStorage.getItem('admin_token')
 
-  if (!token) {
-    throw new Error('Please sign in as an administrator.')
-  }
-
-  const response = await fetch(`${API_BASE_URL}/foods/${foodId}`, {
+export function updateFood(foodId, food) {
+  return request(`/foods/${foodId}`, {
     method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      ...food,
-      price: Number(food.price),
-      image_url: food.image_url.trim() || null,
-    }),
+    body: foodPayload(food),
+    fallbackError: 'Failed to update food.',
   })
-
-  const data = await response.json()
-
-  if (!response.ok) {
-    const message = Array.isArray(data.detail)
-      ? data.detail.map((error) => error.msg).join(', ')
-      : data.detail || 'Failed to update food.'
-
-    throw new Error(message)
-  }
-
-  return data
 }
-
 
 export async function deleteFood(foodId) {
-  const token = sessionStorage.getItem('admin_token')
-
-  if (!token) {
-    throw new Error('Please sign in as an administrator.')
-  }
-
-  const response = await fetch(`${API_BASE_URL}/foods/${foodId}`, {
-    method: 'DELETE',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  })
-
-  if (!response.ok) {
-    const data = await response.json()
-    throw new Error(data.detail || 'Failed to delete food.')
-  }
-
+  await request(`/foods/${foodId}`, { method: 'DELETE', fallbackError: 'Failed to delete food.' })
   return true
 }
-export async function updateFoodAvailability(foodId, isAvailable) {
-  const token = sessionStorage.getItem('admin_token')
 
-  if (!token) {
-    throw new Error('Please sign in as an administrator.')
-  }
-
-  const response = await fetch(`${API_BASE_URL}/foods/${foodId}`, {
+export function updateFoodAvailability(foodId, isAvailable) {
+  return request(`/foods/${foodId}`, {
     method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      is_available: isAvailable,
-    }),
+    body: { is_available: isAvailable },
+    fallbackError: 'Failed to update food availability.',
+  })
+}
+
+/** Uploads a photo and returns its image_url ("/uploads/foods/..."). */
+export async function uploadFoodImage(file) {
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const data = await request('/admin/uploads/food-image', {
+    method: 'POST',
+    formData,
+    fallbackError: 'Failed to upload image.',
   })
 
-  const data = await response.json()
-
-  if (!response.ok) {
-    throw new Error(data.detail || 'Failed to update food availability.')
-  }
-
-  return data
+  return data.image_url
 }
-export async function getOrders() {
-  const token = sessionStorage.getItem('admin_token')
 
-  if (!token) {
-    throw new Error('Please sign in as an administrator.')
-  }
+// ---------------------------------------------------------------------------
+// Orders
+// ---------------------------------------------------------------------------
 
-  const response = await fetch(`${API_BASE_URL}/orders/`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+/**
+ * One page of orders, newest first. Returns { items, total, page, page_size, pages }.
+ * Filters: status, search (order id / customer name / phone), userId.
+ */
+export function getOrders({ page = 1, pageSize = 20, status, search, userId } = {}) {
+  return request(
+    `/orders/${queryString({
+      page,
+      page_size: pageSize,
+      status: status === 'all' ? undefined : status,
+      search,
+      user_id: userId,
+    })}`,
+    { fallbackError: 'Failed to fetch orders.' },
+  )
+}
+
+export function getOrder(orderId) {
+  return request(`/orders/${orderId}`, { fallbackError: 'Order not found.' })
+}
+
+export function updateOrderStatus(orderId, newStatus) {
+  return request(`/orders/${orderId}/status`, {
+    method: 'PATCH',
+    body: { status: newStatus },
+    fallbackError: 'Failed to update order status.',
   })
-
-  const data = await response.json()
-
-  if (!response.ok) {
-    throw new Error(data.detail || 'Failed to fetch orders.')
-  }
-
-  return data
 }
-// Update an order's status
-export async function updateOrderStatus(orderId, newStatus) {
-  const token = sessionStorage.getItem('admin_token')
 
-  if (!token) {
-    throw new Error('Please sign in as an administrator.')
-  }
+// ---------------------------------------------------------------------------
+// Customers
+// ---------------------------------------------------------------------------
 
-  const response = await fetch(
-    `${API_BASE_URL}/orders/${orderId}/status`,
-    {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        status: newStatus,
-      }),
-    }
+/**
+ * One page of customers with order statistics.
+ * Filters: search (name/email/phone), status ('active' | 'disabled'),
+ * sort ('newest' | 'most_orders' | 'top_spenders').
+ */
+export function getCustomers({ page = 1, pageSize = 20, search, status, sort } = {}) {
+  return request(
+    `/admin/customers/${queryString({
+      page,
+      page_size: pageSize,
+      search,
+      status: status === 'all' ? undefined : status,
+      sort,
+    })}`,
+    { fallbackError: 'Failed to fetch customers.' },
   )
-
-  const data = await response.json()
-
-  if (!response.ok) {
-    throw new Error(data.detail || 'Failed to update order status.')
-  }
-
-  return data
 }
-// Get administrator dashboard statistics
-export async function getDashboardStats() {
-  const token = sessionStorage.getItem('admin_token')
 
-  if (!token) {
-    throw new Error('Please sign in as an administrator.')
-  }
+export function getCustomer(customerId) {
+  return request(`/admin/customers/${customerId}`, { fallbackError: 'Customer not found.' })
+}
 
-  const response = await fetch(
-    `${API_BASE_URL}/admin/dashboard/stats`,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    }
-  )
+export function setCustomerActive(customerId, isActive) {
+  return request(`/admin/customers/${customerId}`, {
+    method: 'PATCH',
+    body: { is_active: isActive },
+    fallbackError: 'Failed to update customer.',
+  })
+}
 
-  const data = await response.json()
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
 
-  if (!response.ok) {
-    throw new Error(data.detail || 'Failed to fetch dashboard statistics.')
-  }
-
-  return data
+export function getDashboardStats() {
+  return request('/admin/dashboard/stats', { fallbackError: 'Failed to fetch dashboard statistics.' })
 }

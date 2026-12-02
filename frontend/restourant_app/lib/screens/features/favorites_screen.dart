@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/config/api_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../providers/cart_provider.dart';
 import '../../providers/favorites_provider.dart';
@@ -103,7 +104,7 @@ class _FavoriteTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isAvailable = food['is_available'] != false;
-    final imageUrl = food['image_url']?.toString() ?? '';
+    final imageUrl = ApiConfig.resolveImageUrl(food['image_url']?.toString());
     final price = double.tryParse(food['price'].toString()) ?? 0;
 
     return Opacity(

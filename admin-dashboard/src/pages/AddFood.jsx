@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { createFood } from '../services/api'
+import ImageUploadField from '../components/ImageUploadField'
 
 function AddFood() {
   const navigate = useNavigate()
@@ -14,6 +15,7 @@ function AddFood() {
   })
 
   const [loading, setLoading] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
 
   function handleChange(event) {
@@ -115,21 +117,16 @@ function AddFood() {
           />
         </div>
 
-        <div className="form-group">
-          <label>Image URL</label>
-          <input
-            type="url"
-            name="image_url"
-            value={food.image_url}
-            onChange={handleChange}
-            placeholder="Enter food image URL"
-          />
-        </div>
+        <ImageUploadField
+          value={food.image_url}
+          onChange={(imageUrl) => setFood((previous) => ({ ...previous, image_url: imageUrl }))}
+          onUploadingChange={setUploading}
+        />
 
         <button
           type="submit"
           className="submit-button"
-          disabled={loading}
+          disabled={loading || uploading}
         >
           {loading ? 'Saving Food...' : 'Add Food'}
         </button>

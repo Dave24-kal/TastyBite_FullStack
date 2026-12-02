@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { getOrders, updateOrderStatus } from '../services/api'
+import { getOrder, resolveImageUrl, updateOrderStatus } from '../services/api'
 function OrderDetails() {
   const { orderId } = useParams()
 
@@ -15,15 +15,7 @@ function OrderDetails() {
   useEffect(() => {
     async function loadOrder() {
       try {
-        const orders = await getOrders()
-
-        const selectedOrder = orders.find(
-          (item) => item.id === Number(orderId)
-        )
-
-        if (!selectedOrder) {
-          throw new Error('Order not found.')
-        }
+        const selectedOrder = await getOrder(orderId)
 
         setOrder(selectedOrder)
         setNewStatus(selectedOrder.status)
@@ -135,6 +127,12 @@ async function handleStatusUpdate() {
           <p>
             <strong>Delivery Address:</strong> {order.delivery_address}
           </p>
+
+          <p>
+            <Link to={`/customers/${order.user_id}`} className="edit-button">
+              View Customer
+            </Link>
+          </p>
         </section>
 
       </div>
@@ -207,7 +205,7 @@ async function handleStatusUpdate() {
                   <div className="order-food-info">
                     {item.food_image_url && (
                       <img
-                        src={item.food_image_url}
+                        src={resolveImageUrl(item.food_image_url)}
                         alt={item.food_name}
                       />
                     )}

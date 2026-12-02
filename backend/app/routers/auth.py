@@ -1,4 +1,4 @@
-from app.core.dependencies import get_current_user
+from app.core.dependencies import ensure_active, get_current_user
 from fastapi import APIRouter, Depends, HTTPException, status
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
@@ -114,6 +114,8 @@ def login(
             detail="Invalid email or password"
         )
 
+    ensure_active(user)
+
     access_token = create_access_token(
         user_id=user.id,
         email=user.email,
@@ -213,6 +215,8 @@ def google_sign_in(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not sign in. Please try again later."
         )
+
+    ensure_active(user)
 
     access_token = create_access_token(
         user_id=user.id,

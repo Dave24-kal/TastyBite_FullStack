@@ -1,7 +1,20 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import addresses, auth, dashboard, favorites, foods, orders, reviews
+from fastapi.staticfiles import StaticFiles
+
+from app.core.uploads import UPLOAD_ROOT
+from app.routers import (
+    addresses,
+    auth,
+    customers,
+    dashboard,
+    favorites,
+    foods,
+    orders,
+    reviews,
+    uploads,
+)
 
 app = FastAPI(title="TastyBite API")
 
@@ -28,6 +41,12 @@ app.include_router(dashboard.router)
 app.include_router(addresses.router)
 app.include_router(favorites.router)
 app.include_router(reviews.router)
+app.include_router(customers.router)
+app.include_router(uploads.router)
+
+# Uploaded food photos, e.g. /uploads/foods/3f2a....jpg
+UPLOAD_ROOT.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=UPLOAD_ROOT), name="uploads")
 
 
 @app.get("/")

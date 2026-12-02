@@ -67,7 +67,23 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    ensure_active(user)
+
     return user
+
+
+ACCOUNT_DISABLED_MESSAGE = (
+    "Your account has been disabled. Please contact TastyBite support."
+)
+
+
+def ensure_active(user: User) -> None:
+    """Raise 403 if an admin has disabled this account."""
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=ACCOUNT_DISABLED_MESSAGE,
+        )
 
 
 def get_current_admin(
