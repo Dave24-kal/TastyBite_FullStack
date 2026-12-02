@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/services/account_service.dart';
+import '../core/services/api_client.dart';
 import '../core/services/authentication_service.dart';
 
 class AuthProvider extends ChangeNotifier {
   final AuthenticationService _authService = AuthenticationService();
+  final AccountService _accountService = AccountService();
 
   bool _isLoading = false;
   String? _errorMessage;
@@ -12,6 +15,47 @@ class AuthProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   Map<String, dynamic>? get currentUser => _currentUser;
+
+  /// False for Google-only accounts that have never set a password.
+  bool get hasPassword => _currentUser?['has_password'] as bool? ?? true;
+
+  /// Updates name and/or phone. Returns null on success, else an error
+  /// message to show.
+  Future<String?> updateProfile({String? fullName, String? phone}) async {
+    try {
+      _currentUser = await _accountService.updateProfile(
+        fullName: fullName,
+        phone: phone,
+      );
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  /// Changes (or, for Google-only accounts, sets) the password. Returns null
+  /// on success, else an error message to show.
+  Future<String?> changePassword({
+    String? currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      await _accountService.changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+
+      if (!hasPassword) {
+        // Refresh so the profile switches from "Set" to "Change password".
+        await loadCurrentUser();
+      }
+
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
 
   Future<bool> register({
   required String fullName,

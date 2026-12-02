@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_admin
+from app.core.ratings import attach_ratings
 from app.models.food import Food
 from app.models.user import User
 from app.schemas.food_schema import FoodCreate, FoodResponse, FoodUpdate
@@ -24,7 +25,7 @@ def get_foods(db: Session = Depends(get_db)):
 
     foods = db.scalars(statement).all()
 
-    return foods
+    return attach_ratings(db, foods)
 
 @router.get("/admin/all", response_model=list[FoodResponse])
 def get_all_foods(
@@ -35,7 +36,22 @@ def get_all_foods(
 
     foods = db.scalars(statement).all()
 
-    return foods
+    return attach_ratings(db, foods)
+
+
+@router.get("/{food_id}", response_model=FoodResponse)
+def get_food(food_id: int, db: Session = Depends(get_db)):
+    """A single available food, with its rating summary."""
+    food = db.get(Food, food_id)
+
+    if food is None or not food.is_available:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Food not found",
+        )
+
+    attach_ratings(db, [food])
+    return food
 
 @router.post(
     "/",

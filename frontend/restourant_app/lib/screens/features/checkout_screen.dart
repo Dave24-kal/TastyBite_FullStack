@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../providers/cart_provider.dart';
+import '../../core/services/address_service.dart';
+import '../../core/services/api_client.dart';
 import '../../core/services/order_service.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/cart_provider.dart';
 
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
@@ -19,6 +22,64 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _addressController = TextEditingController();
+
+  final AddressService _addressService = AddressService();
+  List<Map<String, dynamic>> _savedAddresses = [];
+  bool _saveAddress = true;
+
+  /// True when the typed address isn't one of the saved ones.
+  bool get _isNewAddress {
+    final typed = _addressController.text.trim();
+    return typed.length >= 5 &&
+        !_savedAddresses.any((a) => a['address'].toString() == typed);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Pre-fill from the profile so returning customers don't retype.
+    final user = context.read<AuthProvider>().currentUser;
+    _nameController.text = user?['full_name']?.toString() ?? '';
+    _phoneController.text = user?['phone']?.toString() ?? '';
+
+    _loadSavedAddresses();
+  }
+
+  Future<void> _loadSavedAddresses() async {
+    try {
+      final addresses = await _addressService.getAddresses();
+      if (!mounted) return;
+
+      setState(() {
+        _savedAddresses = addresses;
+        // Addresses come default-first; use it if nothing is typed yet.
+        if (addresses.isNotEmpty && _addressController.text.trim().isEmpty) {
+          _addressController.text = addresses.first['address'].toString();
+        }
+      });
+    } on ApiException catch (e) {
+      // Checkout still works without saved addresses.
+      debugPrint('Could not load saved addresses: ${e.message}');
+    }
+  }
+
+  /// Saves a newly typed address after a successful order (best effort).
+  Future<void> _saveNewAddressIfWanted(String address) async {
+    if (!_saveAddress ||
+        _savedAddresses.any((a) => a['address'].toString() == address)) {
+      return;
+    }
+
+    try {
+      await _addressService.addAddress(
+        label: _savedAddresses.isEmpty ? 'Home' : 'Other',
+        address: address,
+      );
+    } on ApiException catch (e) {
+      debugPrint('Could not save address: ${e.message}');
+    }
+  }
 
   @override
   void dispose() {
@@ -55,6 +116,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
     // Clear the cart only after the backend confirms success.
     cartProvider.clearCart();
+
+    await _saveNewAddressIfWanted(_addressController.text.trim());
+
+    if (!mounted) return;
 
     final orderId = order['id'];
     final totalAmount = order['total_amount'];
@@ -187,8 +252,38 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
                       const SizedBox(height: 16),
 
+                      if (_savedAddresses.isNotEmpty) ...[
+                        const Text(
+                          'Saved addresses',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final address in _savedAddresses)
+                              ChoiceChip(
+                                avatar: const Icon(
+                                  Icons.location_on_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(address['label'].toString()),
+                                selected: _addressController.text.trim() ==
+                                    address['address'].toString(),
+                                onSelected: (_) => setState(() {
+                                  _addressController.text =
+                                      address['address'].toString();
+                                }),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+
                       TextFormField(
                         controller: _addressController,
+                        onChanged: (_) => setState(() {}),
                         maxLines: 3,
                         textCapitalization: TextCapitalization.sentences,
                         decoration: const InputDecoration(
@@ -206,6 +301,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           return null;
                         },
                       ),
+
+                      if (_isNewAddress)
+                        CheckboxListTile(
+                          value: _saveAddress,
+                          onChanged: (value) =>
+                              setState(() => _saveAddress = value ?? false),
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          title: const Text('Save this address for next time'),
+                        ),
 
                       const SizedBox(height: 28),
 

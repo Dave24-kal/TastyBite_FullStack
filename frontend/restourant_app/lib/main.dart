@@ -5,6 +5,7 @@ import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
 import 'providers/food_provider.dart';
 import 'providers/cart_provider.dart';
+import 'providers/favorites_provider.dart';
 import 'screens/Splash/splash_screen.dart';
 
 Future<void> main() async {
@@ -25,6 +26,9 @@ Future<void> main() async {
         ),
         ChangeNotifierProvider.value(
           value: cartProvider,
+        ),
+        ChangeNotifierProvider(
+          create: (_) => FavoritesProvider(),
         ),
       ],
       child: const RestourantApp(),

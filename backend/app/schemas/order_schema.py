@@ -4,6 +4,8 @@ from decimal import Decimal
 
 from pydantic import AliasPath, BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.user import validate_ethiopian_phone
+
 class OrderItemCreate(BaseModel):
     food_id: int = Field(gt=0)
     quantity: int = Field(gt=0, le=100)
@@ -26,12 +28,7 @@ class OrderCreate(BaseModel):
     @field_validator("customer_phone")
     @classmethod
     def validate_phone(cls, value: str) -> str:
-        import re
-
-        pattern = r"(\+251|0)?9\d{8}"
-        if not re.fullmatch(pattern, value):
-            raise ValueError("Invalid Ethiopian phone number")
-        return value
+        return validate_ethiopian_phone(value)
 
 
 class OrderItemResponse(BaseModel):

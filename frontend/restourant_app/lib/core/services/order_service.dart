@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import 'api_client.dart';
 import 'authentication_service.dart';
 
 class OrderException implements Exception {
@@ -197,4 +198,15 @@ Future<List<Map<String, dynamic>>> getMyOrders() async {
     );
   }
 }
+
+  /// Cancels one of the user's own orders (only allowed while pending).
+  /// Returns the updated order.
+  Future<Map<String, dynamic>> cancelOrder(int orderId) async {
+    try {
+      final data = await ApiClient.instance.post('/orders/$orderId/cancel');
+      return Map<String, dynamic>.from(data as Map);
+    } on ApiException catch (e) {
+      throw OrderException(e.message);
+    }
+  }
 }

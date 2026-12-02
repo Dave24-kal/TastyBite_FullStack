@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/services/api_client.dart';
+import '../../core/services/review_service.dart';
 import '../../providers/cart_provider.dart';
+import '../../widgets/favorite_button.dart';
+import '../../widgets/rating_stars.dart';
 
 class MealDetailsScreen extends StatefulWidget {
   final Map<String, dynamic> meal;
@@ -18,6 +22,120 @@ class MealDetailsScreen extends StatefulWidget {
 
 class _MealDetailsScreenState extends State<MealDetailsScreen> {
   int _quantity = 1;
+
+  final ReviewService _reviewService = ReviewService();
+  Map<String, dynamic>? _reviewData;
+  bool _reviewsLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadReviews();
+  }
+
+  Future<void> _loadReviews() async {
+    final foodId = (widget.meal['id'] as num?)?.toInt();
+    if (foodId == null) {
+      setState(() => _reviewsLoading = false);
+      return;
+    }
+
+    try {
+      final data = await _reviewService.getFoodReviews(foodId);
+      if (!mounted) return;
+      setState(() => _reviewData = data);
+    } on ApiException catch (e) {
+      debugPrint('Could not load reviews: ${e.message}');
+    } finally {
+      if (mounted) setState(() => _reviewsLoading = false);
+    }
+  }
+
+  Widget _buildReviewsSection() {
+    if (_reviewsLoading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2.5)),
+      );
+    }
+
+    final average = (_reviewData?['average_rating'] as num?)?.toDouble();
+    final count = (_reviewData?['review_count'] as num?)?.toInt() ?? 0;
+    final reviews = (_reviewData?['reviews'] as List?) ?? const [];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Text(
+              'Reviews',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const Spacer(),
+            if (average != null) ...[
+              RatingStars(rating: average, size: 18),
+              const SizedBox(width: 6),
+              Text(
+                '${average.toStringAsFixed(1)} ($count)',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (reviews.isEmpty)
+          const Text(
+            'No reviews yet. Order this meal and be the first to rate it!',
+            style: TextStyle(color: AppColors.textSecondary),
+          )
+        else
+          for (final review in reviews.whereType<Map>())
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          review['reviewer_name']?.toString() ?? 'Customer',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      RatingStars(
+                        rating: (review['rating'] as num).toDouble(),
+                        size: 15,
+                      ),
+                    ],
+                  ),
+                  if ((review['comment']?.toString() ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      review['comment'].toString(),
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+      ],
+    );
+  }
 
   double get _mealPrice {
     return double.tryParse(widget.meal['price'].toString()) ?? 0;
@@ -44,6 +162,12 @@ class _MealDetailsScreenState extends State<MealDetailsScreen> {
         backgroundColor: const Color(0xFFF8F8F8),
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: FavoriteButton(food: widget.meal, size: 26),
+          ),
+        ],
       ),
 
       body: SingleChildScrollView(
@@ -114,6 +238,15 @@ class _MealDetailsScreenState extends State<MealDetailsScreen> {
                 color: AppColors.primary,
               ),
             ),
+
+            const SizedBox(height: 8),
+            RatingBadge(food: _reviewData == null
+                ? widget.meal
+                : {
+                    'average_rating': _reviewData!['average_rating'],
+                    'review_count': _reviewData!['review_count'],
+                  },
+                fontSize: 14),
 
             const SizedBox(height: 24),
 
@@ -271,6 +404,9 @@ class _MealDetailsScreenState extends State<MealDetailsScreen> {
                 ],
               ),
             ),
+
+            const SizedBox(height: 28),
+            _buildReviewsSection(),
           ],
         ),
       ),

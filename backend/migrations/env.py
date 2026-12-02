@@ -8,6 +8,9 @@ from app.core.config import DATABASE_URL
 from app.models.user import Base
 from app.models.food import Food
 from app.models.order import Order, OrderItem
+from app.models.address import Address
+from app.models.favorite import Favorite
+from app.models.review import Review
 
 config = context.config
 

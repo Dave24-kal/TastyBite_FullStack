@@ -1,6 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../../core/services/api_client.dart';
 import '../../core/services/order_service.dart';
+import '../../core/services/review_service.dart';
+import '../../core/theme/app_colors.dart';
+import '../../providers/cart_provider.dart';
+import '../../providers/food_provider.dart';
+import '../../widgets/rate_meal_sheet.dart';
+import 'cart_screen.dart';
 
 class OrderHistoryScreen extends StatefulWidget {
   const OrderHistoryScreen({super.key});
@@ -12,8 +20,15 @@ class OrderHistoryScreen extends StatefulWidget {
 
 class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
   final OrderService _orderService = OrderService();
+  final ReviewService _reviewService = ReviewService();
 
   List<Map<String, dynamic>> _orders = [];
+
+  /// The user's existing reviews by food id (to pre-fill "Rate" forms).
+  Map<int, Map<String, dynamic>> _myReviews = {};
+
+  /// Order ids with a cancel / re-order request in progress.
+  final Set<int> _busyOrderIds = {};
 
   bool _isLoading = true;
   String? _errorMessage;
@@ -22,6 +37,161 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
   void initState() {
     super.initState();
     _loadOrders();
+  }
+
+  Future<void> _loadMyReviews() async {
+    try {
+      final reviews = await _reviewService.getMyReviews();
+      if (!mounted) return;
+      setState(() {
+        _myReviews = {
+          for (final review in reviews) (review['food_id'] as num).toInt(): review,
+        };
+      });
+    } on ApiException catch (e) {
+      // Not critical: the Rate button still works without pre-filling.
+      debugPrint('Could not load my reviews: ${e.message}');
+    }
+  }
+
+  void _showMessage(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? AppColors.error : null,
+      ),
+    );
+  }
+
+  Future<void> _cancelOrder(Map<String, dynamic> order) async {
+    final orderId = (order['id'] as num).toInt();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Cancel this order?'),
+        content: Text('Order #$orderId will be cancelled.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Keep Order'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text(
+              'Cancel Order',
+              style: TextStyle(color: AppColors.error),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busyOrderIds.add(orderId));
+
+    try {
+      final updated = await _orderService.cancelOrder(orderId);
+      if (!mounted) return;
+      setState(() {
+        _orders = [
+          for (final o in _orders) (o['id'] == order['id']) ? updated : o,
+        ];
+      });
+      _showMessage('Order #$orderId was cancelled.');
+    } on OrderException catch (e) {
+      if (!mounted) return;
+      _showMessage(e.message, isError: true);
+      // The status probably changed on the server (e.g. confirmed).
+      _loadOrders();
+    } finally {
+      if (mounted) setState(() => _busyOrderIds.remove(orderId));
+    }
+  }
+
+  /// Puts this order's items back in the cart, at today's prices.
+  /// Items that are no longer on the menu are skipped.
+  Future<void> _orderAgain(Map<String, dynamic> order) async {
+    final orderId = (order['id'] as num).toInt();
+    final foodProvider = context.read<FoodProvider>();
+    final cartProvider = context.read<CartProvider>();
+
+    setState(() => _busyOrderIds.add(orderId));
+
+    // Make sure we have the current menu (prices / availability).
+    if (foodProvider.foods.isEmpty) {
+      await foodProvider.fetchFoods();
+    }
+
+    if (!mounted) return;
+    setState(() => _busyOrderIds.remove(orderId));
+
+    final menu = {
+      for (final food in foodProvider.foods) (food['id'] as num).toInt(): food,
+    };
+
+    final items = order['items'] is List ? order['items'] as List : const [];
+    var added = 0;
+    final skipped = <String>[];
+
+    for (final item in items.whereType<Map>()) {
+      final foodId = (item['food_id'] as num).toInt();
+      final food = menu[foodId];
+      final quantity = (item['quantity'] as num?)?.toInt() ?? 1;
+
+      if (food == null) {
+        skipped.add(item['food_name']?.toString() ?? 'An item');
+        continue;
+      }
+
+      cartProvider.addToCart(meal: food, quantity: quantity);
+      added++;
+    }
+
+    if (added == 0) {
+      _showMessage(
+        'None of these meals are available right now.',
+        isError: true,
+      );
+      return;
+    }
+
+    final skippedNote = skipped.isEmpty
+        ? ''
+        : '\nNot available anymore: ${skipped.join(', ')}.';
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Items added to your cart.$skippedNote'),
+        duration: Duration(seconds: skipped.isEmpty ? 3 : 6),
+        action: SnackBarAction(
+          label: 'VIEW CART',
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const CartScreen()),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _rate(Map item) async {
+    final foodId = (item['food_id'] as num).toInt();
+
+    final review = await showRateMealSheet(
+      context,
+      foodId: foodId,
+      foodName: item['food_name']?.toString() ?? 'Meal',
+      existing: _myReviews[foodId],
+    );
+
+    if (review == null || !mounted) return;
+
+    setState(() => _myReviews = {..._myReviews, foodId: review});
+    _showMessage('Thanks for your review!');
+    // The menu's star ratings are now out of date.
+    context.read<FoodProvider>().fetchFoods();
   }
 
   Future<void> _loadOrders() async {
@@ -39,6 +209,10 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
         _orders = orders;
         _isLoading = false;
       });
+
+      if (orders.any((order) => order['status'] == 'delivered')) {
+        _loadMyReviews();
+      }
     } on OrderException catch (error) {
       if (!mounted) return;
 
@@ -283,14 +457,77 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                             Text(
                               'ETB ${_formatAmount(item['unit_price'])}',
                             ),
+                            if (status == 'delivered')
+                              _buildRateButton(item),
                           ],
                         ),
                       ),
+                const SizedBox(height: 12),
+                _buildOrderActions(order, status),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildRateButton(Map item) {
+    final foodId = (item['food_id'] as num).toInt();
+    final myRating = (_myReviews[foodId]?['rating'] as num?)?.toInt();
+
+    return TextButton.icon(
+      onPressed: () => _rate(item),
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.primary,
+        visualDensity: VisualDensity.compact,
+      ),
+      icon: Icon(
+        myRating == null ? Icons.star_outline_rounded : Icons.star_rounded,
+        size: 18,
+        color: const Color(0xFFFFB300),
+      ),
+      label: Text(myRating == null ? 'Rate' : '$myRating/5'),
+    );
+  }
+
+  Widget _buildOrderActions(Map<String, dynamic> order, String status) {
+    final isBusy = _busyOrderIds.contains((order['id'] as num).toInt());
+
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: isBusy ? null : () => _orderAgain(order),
+            icon: const Icon(Icons.replay_rounded),
+            label: const Text('Order Again'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              side: const BorderSide(color: AppColors.primary),
+            ),
+          ),
+        ),
+        if (status == 'pending') ...[
+          const SizedBox(width: 12),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: isBusy ? null : () => _cancelOrder(order),
+              icon: isBusy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.close_rounded),
+              label: const Text('Cancel Order'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.error,
+                side: const BorderSide(color: AppColors.error),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 

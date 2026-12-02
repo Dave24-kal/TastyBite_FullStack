@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import auth, foods, orders, dashboard
+from app.routers import addresses, auth, dashboard, favorites, foods, orders, reviews
 
 app = FastAPI(title="TastyBite API")
 
@@ -25,6 +25,9 @@ app.include_router(auth.router)
 app.include_router(foods.router)
 app.include_router(orders.router)
 app.include_router(dashboard.router)
+app.include_router(addresses.router)
+app.include_router(favorites.router)
+app.include_router(reviews.router)
 
 
 @app.get("/")

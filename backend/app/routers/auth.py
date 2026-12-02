@@ -19,10 +19,12 @@ from app.core.security import (
 )
 from app.models.user import User
 from app.schemas.user import (
+    ChangePasswordRequest,
     TokenResponse,
     UserCreate,
-    UserResponse, 
+    UserResponse,
     UserLogin,
+    UserUpdate,
     ForgotPasswordRequest,
     GoogleAuthRequest,
     ResetPasswordRequest
@@ -229,6 +231,77 @@ def read_current_user(
     current_user: User = Depends(get_current_user),
 ):
     return current_user
+
+
+@router.patch("/me", response_model=UserResponse)
+def update_current_user(
+    update_data: UserUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Update the signed-in user's name and/or phone."""
+    changes = update_data.model_dump(exclude_unset=True, exclude_none=True)
+
+    new_phone = changes.get("phone")
+    if new_phone is not None and new_phone != current_user.phone:
+        taken = db.scalar(
+            select(User.id).where(User.phone == new_phone, User.id != current_user.id)
+        )
+        if taken is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Phone number already registered"
+            )
+
+    for field, value in changes.items():
+        setattr(current_user, field, value)
+
+    try:
+        db.commit()
+        db.refresh(current_user)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Phone number already registered"
+        )
+
+    return current_user
+
+
+@router.post("/change-password", status_code=status.HTTP_200_OK)
+def change_password(
+    request_data: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Change the signed-in user's password.
+
+    Accounts that already have a password must send current_password.
+    Google-only accounts (no password yet) can set one without it.
+    """
+    if current_user.password_hash is not None:
+        if not request_data.current_password or not verify_password(
+            request_data.current_password, current_user.password_hash
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Current password is incorrect"
+            )
+
+        if verify_password(request_data.new_password, current_user.password_hash):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="New password must be different from the current one"
+            )
+
+    current_user.password_hash = hash_password(request_data.new_password)
+    # Any outstanding reset link is no longer needed.
+    clear_reset_token(db, current_user.id, commit=False)
+    db.commit()
+
+    return {"message": "Password updated successfully."}
 
 
 

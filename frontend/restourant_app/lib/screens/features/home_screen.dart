@@ -8,6 +8,10 @@ import 'meal_details_screen.dart';
 import 'cart_screen.dart';
 import '../../providers/cart_provider.dart';
 import 'order_history_screen.dart';
+import 'favorites_screen.dart';
+import '../../providers/favorites_provider.dart';
+import '../../widgets/favorite_button.dart';
+import '../../widgets/rating_stars.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -32,6 +36,10 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
 
       context.read<FoodProvider>().fetchFoods();
+
+      // So hearts show the right state on the meal cards.
+      final favorites = context.read<FavoritesProvider>();
+      if (!favorites.loaded) favorites.load();
     });
   }
   @override
@@ -555,6 +563,8 @@ final meals = searchFilteredFoods.where((meal) {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Stack(
+  children: [
               Container(
   height: 105,
   width: double.infinity,
@@ -597,6 +607,17 @@ final meals = searchFilteredFoods.where((meal) {
           ),
   ),
 ),
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: FavoriteButton(
+                    food: meal,
+                    size: 18,
+                    withBackground: true,
+                  ),
+                ),
+  ],
+),
               const SizedBox(height: 10),
               Text(
                 name,
@@ -609,14 +630,22 @@ final meals = searchFilteredFoods.where((meal) {
                 ),
               ),
               const SizedBox(height: 6),
-              Text(
-                priceText,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
-                ),
-              
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      priceText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                  RatingBadge(food: meal, fontSize: 11),
+                ],
               ),
             ],
           ),
@@ -641,6 +670,13 @@ final meals = searchFilteredFoods.where((meal) {
       context,
       MaterialPageRoute(
         builder: (context) => const CartScreen(),
+      ),
+    );
+  } else if (index == 3) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const FavoritesScreen(),
       ),
     );
   } else if (index == 4) {

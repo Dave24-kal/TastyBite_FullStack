@@ -206,3 +206,50 @@ def update_order_status(
     except Exception:
         db.rollback()
         raise
+
+
+@router.post(
+    "/{order_id}/cancel",
+    response_model=OrderResponse,
+)
+def cancel_my_order(
+    order_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    """
+    Let a customer cancel their own order while it is still pending.
+    Once the restaurant confirms it, only an admin can cancel it.
+    """
+    order = db.scalar(
+        select(Order)
+        .options(selectinload(Order.items).selectinload(OrderItem.food))
+        .where(Order.id == order_id, Order.user_id == current_user.id)
+        # Lock the row so a concurrent admin status change can't interleave.
+        .with_for_update(of=Order)
+    )
+
+    # 404 (not 403) for other users' orders, so order IDs can't be probed.
+    if order is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order not found",
+        )
+
+    if order.status != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"This order is already {order.status} and can no longer "
+                "be cancelled. Please contact the restaurant."
+            ),
+        )
+
+    order.status = "cancelled"
+    db.commit()
+
+    return db.scalar(
+        select(Order)
+        .options(selectinload(Order.items).selectinload(OrderItem.food))
+        .where(Order.id == order_id)
+    )

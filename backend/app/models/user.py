@@ -75,3 +75,8 @@ class User(Base):
         server_default=func.now(),
         onupdate=func.now()
 )
+
+    @property
+    def has_password(self) -> bool:
+        """False for Google-only accounts that never set a password."""
+        return self.password_hash is not None
