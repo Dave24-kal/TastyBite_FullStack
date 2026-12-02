@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import "../features/sign_up_screen.dart";
 import '../features/create_account_screen.dart';
+import 'home_screen.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
@@ -140,7 +141,15 @@ class WelcomeScreen extends StatelessWidget {
               const SizedBox(height: 20),
 
               TextButton(
-                onPressed: () {},
+                // Guests can browse the menu and fill a cart; they're asked
+                // to sign in when they check out or open their account.
+                onPressed: () {
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (_) => const HomeScreen()),
+                    (route) => false,
+                  );
+                },
                 child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [

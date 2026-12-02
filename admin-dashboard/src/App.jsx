@@ -14,6 +14,7 @@ import OrderManagement from './pages/OrderManagement'
 import OrderDetails from './pages/OrderDetails'
 import Customers from './pages/Customers'
 import CustomerDetails from './pages/CustomerDetails'
+import Reviews from './pages/Reviews'
 
 function AdminLayout() {
   return (
@@ -46,6 +47,7 @@ function App() {
             <Route path="foods/:foodId/edit" element={<EditFood />} />
             <Route path="customers" element={<Customers />} />
             <Route path="customers/:customerId" element={<CustomerDetails />} />
+            <Route path="reviews" element={<Reviews />} />
           </Route>
         </Route>
       </Routes>

@@ -59,6 +59,8 @@ class OrderService {
               'customer_name': customerName.trim(),
               'customer_phone': customerPhone.trim(),
               'delivery_address': deliveryAddress.trim(),
+              // The only option until online payment is added.
+              'payment_method': 'cash_on_delivery',
               'items': requestItems,
             }),
           )
@@ -82,6 +84,8 @@ class OrderService {
       }
 
       if (response.statusCode == 401) {
+      ApiClient.reportSessionExpired();
+        ApiClient.reportSessionExpired();
         throw OrderException(
           'Your session has expired. Please sign in again.',
         );
@@ -168,6 +172,7 @@ Future<List<Map<String, dynamic>>> getMyOrders() async {
     }
 
     if (response.statusCode == 401) {
+      ApiClient.reportSessionExpired();
       throw OrderException(
         'Your session has expired. Please sign in again.',
       );

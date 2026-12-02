@@ -63,6 +63,7 @@ def create_order(
         customer_name=order_data.customer_name,
         customer_phone=order_data.customer_phone,
         delivery_address=order_data.delivery_address,
+        payment_method=order_data.payment_method,
         total_amount=total_amount,
         status="pending",
         items=order_items,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/favorites_provider.dart';
+import 'sign_in_prompt.dart';
 
 /// Heart icon that adds/removes a food from the user's favourites.
 class FavoriteButton extends StatelessWidget {
@@ -36,6 +37,14 @@ class FavoriteButton extends StatelessWidget {
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: () async {
+          if (!await ensureSignedIn(
+            context,
+            reason: 'Sign in to save meals to your favourites.',
+          )) {
+            return;
+          }
+          if (!context.mounted) return;
+
           final error = await context.read<FavoritesProvider>().toggle(food);
           if (error != null && context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(

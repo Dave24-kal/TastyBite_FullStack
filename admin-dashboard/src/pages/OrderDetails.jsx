@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getOrder, resolveImageUrl, updateOrderStatus } from '../services/api'
+const PAYMENT_LABELS = {
+  cash_on_delivery: 'Cash on delivery',
+}
+
 function OrderDetails() {
   const { orderId } = useParams()
 
@@ -126,6 +130,10 @@ async function handleStatusUpdate() {
 
           <p>
             <strong>Delivery Address:</strong> {order.delivery_address}
+          </p>
+
+          <p>
+            <strong>Payment:</strong> {PAYMENT_LABELS[order.payment_method] || order.payment_method || 'Cash on delivery'}
           </p>
 
           <p>

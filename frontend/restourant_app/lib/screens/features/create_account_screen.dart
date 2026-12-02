@@ -6,6 +6,7 @@ import '../../providers/auth_provider.dart';
 import '../../widgets/google_sign_in_button.dart';
 import 'package:provider/provider.dart';
 import 'home_screen.dart';
+import '../legal/legal_screen.dart';
 
 class CreateAccountScreen extends StatefulWidget {
   const CreateAccountScreen({super.key});
@@ -16,6 +17,29 @@ class CreateAccountScreen extends StatefulWidget {
 
 class _CreateAccountScreenState extends State<CreateAccountScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
+  /// Underlined link text that opens a legal page (and doesn't toggle the
+  /// checkbox like the rest of the sentence does).
+  InlineSpan _legalLink(String text, Widget Function() page) {
+    return WidgetSpan(
+      alignment: PlaceholderAlignment.baseline,
+      baseline: TextBaseline.alphabetic,
+      child: GestureDetector(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => page()),
+        ),
+        child: Text(
+          text,
+          style: const TextStyle(
+            color: AppColors.primary,
+            fontWeight: FontWeight.w600,
+            decoration: TextDecoration.underline,
+          ),
+        ),
+      ),
+    );
+  }
   bool _isPasswordHidden = true;
 
   final TextEditingController _fullNameController = TextEditingController();
@@ -433,10 +457,18 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                             _isTermsAccepted = !_isTermsAccepted;
                           });
                         },
-                        child: const Padding(
-                          padding: EdgeInsets.only(top: 12),
-                          child: Text(
-                            'I agree to the Terms & Conditions and Privacy Policy.',
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text.rich(
+                            TextSpan(
+                              text: 'I agree to the ',
+                              children: [
+                                _legalLink('Terms & Conditions', LegalScreen.terms),
+                                const TextSpan(text: ' and '),
+                                _legalLink('Privacy Policy', LegalScreen.privacy),
+                                const TextSpan(text: '.'),
+                              ],
+                            ),
                           ),
                         ),
                       ),

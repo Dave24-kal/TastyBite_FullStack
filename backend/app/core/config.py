@@ -32,6 +32,15 @@ if not DATABASE_URL:
 if not JWT_SECRET_KEY:
     raise RuntimeError("JWT_SECRET_KEY is not configured.")
 
+# Comma-separated origins allowed to call the API from a browser, e.g.
+# "https://tastybite.com,https://admin.tastybite.com". "*" (the default)
+# allows any origin: fine for development, too open for production.
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "*").split(",")
+    if origin.strip()
+]
+
 # Google sign-in: comma-separated OAuth client IDs whose ID tokens we accept.
 # Use the *Web* client ID (Android sends it as serverClientId, so its tokens
 # carry that audience too).

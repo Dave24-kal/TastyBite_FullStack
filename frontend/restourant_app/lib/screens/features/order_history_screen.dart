@@ -54,6 +54,16 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
     }
   }
 
+  static String _paymentLabel(dynamic method) {
+    switch (method) {
+      case 'cash_on_delivery':
+      case null:
+        return 'Cash on delivery';
+      default:
+        return method.toString();
+    }
+  }
+
   void _showMessage(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -188,8 +198,13 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
 
     if (review == null || !mounted) return;
 
-    setState(() => _myReviews = {..._myReviews, foodId: review});
-    _showMessage('Thanks for your review!');
+    if (identical(review, reviewRemoved)) {
+      setState(() => _myReviews = {..._myReviews}..remove(foodId));
+      _showMessage('Your review was removed.');
+    } else {
+      setState(() => _myReviews = {..._myReviews, foodId: review});
+      _showMessage('Thanks for your review!');
+    }
     // The menu's star ratings are now out of date.
     context.read<FoodProvider>().fetchFoods();
   }
@@ -429,6 +444,9 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                 ),
                 Text(
                   'Address: ${order['delivery_address'] ?? 'Unavailable'}',
+                ),
+                Text(
+                  'Payment: ${_paymentLabel(order['payment_method'])}',
                 ),
                 const SizedBox(height: 20),
                 const Text(

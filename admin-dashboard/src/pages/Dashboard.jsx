@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import RecentOrders from '../components/RecentOrders'
 import { getDashboardStats } from '../services/api'
+import { formatMoney } from '../utils/format'
 
 function Dashboard() {
   const [stats, setStats] = useState(null)
@@ -34,12 +35,16 @@ function Dashboard() {
       <div className="stats-grid">
 
         <div className="stat-card">
+          <span>Revenue</span>
+          <h2>{loading ? '...' : formatMoney(stats?.total_revenue ?? 0)}</h2>
+          <p>From delivered orders</p>
+        </div>
+
+        <div className="stat-card">
           <span>Total Orders</span>
           <h2>{loading ? '...' : stats?.total_orders ?? 0}</h2>
           <p>All customer orders</p>
         </div>
-
-        <RecentOrders />
 
         <div className="stat-card">
           <span>Total Customers</span>
@@ -60,6 +65,8 @@ function Dashboard() {
         </div>
 
       </div>
+
+      <RecentOrders />
     </main>
   )
 }

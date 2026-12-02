@@ -1,5 +1,5 @@
 from app.core.dependencies import ensure_active, get_current_user
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
 from sqlalchemy import select
@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import GOOGLE_CLIENT_IDS
 from app.core.database import get_db
-from app.core.email_service import send_password_reset_email
+from app.core.email_service import send_password_reset_email, send_welcome_email
 from app.core.security import (
     clear_reset_token,
     create_access_token,
@@ -44,6 +44,7 @@ router = APIRouter(
 )
 def register(
     user_data: UserCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
     email = str(user_data.email).lower()
@@ -88,6 +89,9 @@ def register(
             detail="Email or phone number already registered"
     )
 
+    # Sent after the response, so a slow mail server doesn't delay sign-up.
+    background_tasks.add_task(send_welcome_email, new_user.email, new_user.full_name)
+
     return new_user
 
 
@@ -130,6 +134,7 @@ def login(
 @router.post("/google", response_model=TokenResponse)
 def google_sign_in(
     request_data: GoogleAuthRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
     """
@@ -160,6 +165,8 @@ def google_sign_in(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Google sign-in. Please try again."
         )
+
+    is_new_account = False
 
     google_id = claims.get("sub")
     email = str(claims.get("email") or "").lower().strip()
@@ -196,6 +203,7 @@ def google_sign_in(
                     password_hash=None,
                 )
                 db.add(user)
+                is_new_account = True
 
             db.commit()
             db.refresh(user)
@@ -217,6 +225,9 @@ def google_sign_in(
         )
 
     ensure_active(user)
+
+    if is_new_account:
+        background_tasks.add_task(send_welcome_email, user.email, user.full_name)
 
     access_token = create_access_token(
         user_id=user.id,

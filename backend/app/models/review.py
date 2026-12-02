@@ -56,3 +56,4 @@ class Review(Base):
     )
 
     user: Mapped["User"] = relationship("User")
+    food: Mapped["Food"] = relationship("Food")

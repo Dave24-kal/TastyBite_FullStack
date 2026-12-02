@@ -1,18 +1,24 @@
-# restourant_app
+# TastyBite Customer App
 
-A new Flutter project.
+Flutter app for customers: browse and search the menu, order for cash on
+delivery, follow and cancel orders, save addresses and favourites, and rate
+delivered meals. Sign in with email/password or Google, or continue as a
+guest (guests are asked to sign in at checkout).
 
-## Getting Started
+```bash
+flutter pub get
+flutter run -d chrome --web-port 8080   # web; matches the backend's APP_URL
+flutter test
+flutter analyze
+```
 
-This project is a starting point for a Flutter application.
+The API address defaults to `http://localhost:8000`. On a phone or for a
+release build, pass the real address:
 
-A few resources to get you started if this is your first Flutter project:
+```bash
+flutter run --dart-define=API_BASE_URL=http://192.168.1.10:8000
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
-# Restourant-Application
+Password-reset emails link to `{APP_URL}/reset-password?token=...`; the web
+build opens the reset screen with the token filled in. On Android/iOS the
+user pastes the token from the email instead ("Enter Token Manually").

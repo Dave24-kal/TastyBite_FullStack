@@ -45,7 +45,14 @@ def get_dashboard_stats(
         .where(Order.status == "pending")
     )
 
+    # Money from delivered orders (cancelled or unfinished ones don't count).
+    total_revenue = db.scalar(
+        select(func.coalesce(func.sum(Order.total_amount), 0))
+        .where(Order.status == "delivered")
+    )
+
     return {
+        "total_revenue": total_revenue,
         "total_orders": total_orders,
         "total_customers": total_customers,
         "available_foods": available_foods,

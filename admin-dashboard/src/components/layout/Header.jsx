@@ -1,7 +1,21 @@
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+
+// Title shown in the top bar for each section (matched by path prefix).
+const SECTION_TITLES = [
+  ['/foods', 'Food Management'],
+  ['/orders', 'Order Management'],
+  ['/customers', 'Customers'],
+  ['/reviews', 'Reviews'],
+]
+
+function sectionTitle(pathname) {
+  const match = SECTION_TITLES.find(([prefix]) => pathname.startsWith(prefix))
+  return match ? match[1] : 'Dashboard'
+}
 
 function Header() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
 
   // Get the logged-in administrator
   const savedUser = sessionStorage.getItem('admin_user')
@@ -18,7 +32,7 @@ function Header() {
   return (
     <header className="top-header">
       <div>
-        <h3>Dashboard</h3>
+        <h3>{sectionTitle(pathname)}</h3>
         <p>Welcome back, {admin?.full_name || 'Administrator'}!</p>
       </div>
 

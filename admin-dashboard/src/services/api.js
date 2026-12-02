@@ -1,4 +1,5 @@
-export const API_BASE_URL = 'http://127.0.0.1:8000'
+// Set VITE_API_BASE_URL in admin-dashboard/.env for a deployed backend.
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
 // ---------------------------------------------------------------------------
 // Shared request helper
@@ -258,6 +259,34 @@ export function setCustomerActive(customerId, isActive) {
     method: 'PATCH',
     body: { is_active: isActive },
     fallbackError: 'Failed to update customer.',
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Reviews
+// ---------------------------------------------------------------------------
+
+/**
+ * One page of customer reviews, newest first.
+ * Filters: search (food, reviewer or comment), rating (1-5), foodId.
+ */
+export function getReviews({ page = 1, pageSize = 20, search, rating, foodId } = {}) {
+  return request(
+    `/admin/reviews/${queryString({
+      page,
+      page_size: pageSize,
+      search,
+      rating: rating === 'all' ? undefined : rating,
+      food_id: foodId,
+    })}`,
+    { fallbackError: 'Failed to fetch reviews.' },
+  )
+}
+
+export async function deleteReview(reviewId) {
+  await request(`/admin/reviews/${reviewId}`, {
+    method: 'DELETE',
+    fallbackError: 'Failed to delete review.',
   })
 }
 

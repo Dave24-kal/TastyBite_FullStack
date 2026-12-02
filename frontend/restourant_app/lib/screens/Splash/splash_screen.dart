@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/services/onboarding_storage_service.dart';
@@ -7,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
 import '../features/home_screen.dart';
+import '../features/reset_password_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -24,7 +26,32 @@ class _SplashScreenState extends State<SplashScreen> {
     _checkOnboardingStatus();
   }
 
+  /// The token from a password-reset email link
+  /// ({APP_URL}/reset-password?token=...), when the web app was opened from
+  /// one; otherwise null.
+  String? _resetTokenFromLink() {
+    if (!kIsWeb) return null;
+
+    final uri = Uri.base;
+    if (!uri.path.endsWith('/reset-password')) return null;
+
+    final token = uri.queryParameters['token']?.trim();
+    return (token == null || token.isEmpty) ? null : token;
+  }
+
   Future<void> _checkOnboardingStatus() async {
+  final resetToken = _resetTokenFromLink();
+
+  if (resetToken != null) {
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ResetPasswordScreen(token: resetToken),
+      ),
+    );
+    return;
+  }
+
   await Future.delayed(const Duration(seconds: 3));
 
   final bool isCompleted =

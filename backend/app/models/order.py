@@ -52,6 +52,14 @@ class Order(Base):
         nullable=False,
     )
 
+    # Only cash on delivery for now; online payment would add values here.
+    payment_method: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+        default="cash_on_delivery",
+        server_default="cash_on_delivery",
+    )
+
     status: Mapped[str] = mapped_column(
         String(30),
         nullable=False,

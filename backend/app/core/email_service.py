@@ -4,6 +4,7 @@ Email service for sending password reset and notification emails.
 Uses SMTP with TLS encryption for secure email delivery.
 """
 
+import html
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -205,7 +206,7 @@ def send_password_reset_email(email: str, token: str) -> bool:
 
 def send_welcome_email(email: str, full_name: str) -> bool:
     """
-    Send a welcome email to new users (optional feature).
+    Send a welcome email to a new user. Never raises.
     
     Args:
         email: Recipient's email address
@@ -216,10 +217,12 @@ def send_welcome_email(email: str, full_name: str) -> bool:
     """
     
     # Check if SMTP is configured
-    if not SMTP_HOST or not SMTP_USER or not SMTP_PASSWORD:
+    if not SMTP_HOST or not SMTP_USER or not SMTP_PASSWORD or not SMTP_FROM_EMAIL:
         return False
     
     subject = f"Welcome to TastyBite, {full_name}!"
+    # The name is user input: escape it before putting it in HTML.
+    safe_name = html.escape(full_name)
     
     html_body = f"""
     <!DOCTYPE html>
@@ -256,7 +259,7 @@ def send_welcome_email(email: str, full_name: str) -> bool:
                 <h1>🍽️ Welcome to TastyBite!</h1>
             </div>
             <div class="content">
-                <h2>Hi {full_name},</h2>
+                <h2>Hi {safe_name},</h2>
                 <p>Thank you for joining TastyBite!</p>
                 <p>We're excited to have you as part of our community.</p>
                 <p>Start exploring delicious meals and enjoy fast delivery right to your door.</p>

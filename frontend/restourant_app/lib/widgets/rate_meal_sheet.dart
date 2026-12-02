@@ -5,9 +5,13 @@ import '../core/services/review_service.dart';
 import '../core/theme/app_colors.dart';
 import 'rating_stars.dart';
 
+/// What [showRateMealSheet] returns when the user removed their review.
+const Map<String, dynamic> reviewRemoved = {'removed': true};
+
 /// Bottom sheet to rate a meal 1-5 stars with an optional comment.
-/// [existing] pre-fills the user's earlier review (they can update it).
-/// Returns the saved review, or null if cancelled.
+/// [existing] pre-fills the user's earlier review (they can update or
+/// remove it). Returns the saved review, [reviewRemoved], or null if
+/// cancelled.
 Future<Map<String, dynamic>?> showRateMealSheet(
   BuildContext context, {
   required int foodId,
@@ -92,6 +96,42 @@ class _RateMealSheetState extends State<_RateMealSheet> {
     }
   }
 
+  Future<void> _remove() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove your review?'),
+        content: Text('Your rating of ${widget.foodName} will be deleted.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Keep'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isSaving = true);
+
+    try {
+      await _service.deleteReview(widget.foodId);
+      if (mounted) Navigator.pop(context, reviewRemoved);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message), backgroundColor: AppColors.error),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -166,6 +206,13 @@ class _RateMealSheetState extends State<_RateMealSheet> {
                     ),
             ),
           ),
+          if (widget.existing != null)
+            TextButton.icon(
+              onPressed: _isSaving ? null : _remove,
+              icon: const Icon(Icons.delete_outline_rounded),
+              label: const Text('Remove my review'),
+              style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            ),
         ],
       ),
     );

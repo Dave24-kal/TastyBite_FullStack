@@ -6,6 +6,11 @@ from pydantic import AliasPath, BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.user import validate_ethiopian_phone
 
+# Cash on delivery is the only option until an online payment provider
+# (e.g. Telebirr or Chapa) is integrated.
+PaymentMethod = Literal["cash_on_delivery"]
+
+
 class OrderItemCreate(BaseModel):
     food_id: int = Field(gt=0)
     quantity: int = Field(gt=0, le=100)
@@ -15,6 +20,7 @@ class OrderCreate(BaseModel):
     customer_name: str = Field(min_length=3, max_length=100)
     customer_phone: str = Field(min_length=9, max_length=13)
     delivery_address: str = Field(min_length=5, max_length=500)
+    payment_method: PaymentMethod = "cash_on_delivery"
     items: list[OrderItemCreate] = Field(min_length=1)
 
     @field_validator("customer_name", "delivery_address")
@@ -54,6 +60,7 @@ class OrderResponse(BaseModel):
     customer_phone: str
     delivery_address: str
     total_amount: Decimal
+    payment_method: str
     status: str
     created_at: datetime
     items: list[OrderItemResponse]

@@ -1,30 +1,54 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:restourant_app/main.dart';
+import 'package:restourant_app/core/utils/menu.dart';
+import 'package:restourant_app/core/utils/validators.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const RestourantApp());
+  group('Validators.phone', () {
+    test('accepts Ethiopian mobile numbers', () {
+      expect(Validators.phone('0912345678'), isNull);
+      expect(Validators.phone('+251912345678'), isNull);
+      expect(Validators.phone('912345678'), isNull);
+    });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    test('rejects other numbers', () {
+      expect(Validators.phone(''), isNotNull);
+      expect(Validators.phone('1234567890'), isNotNull);
+      expect(Validators.phone('091234'), isNotNull);
+    });
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  group('Validators.strongPassword', () {
+    test('requires upper, lower, digit and symbol', () {
+      expect(Validators.strongPassword('Password1!'), isNull);
+      expect(Validators.strongPassword('password1!'), isNotNull);
+      expect(Validators.strongPassword('PASSWORD1!'), isNotNull);
+      expect(Validators.strongPassword('Password!!'), isNotNull);
+      expect(Validators.strongPassword('Password12'), isNotNull);
+      expect(Validators.strongPassword('Pa1!'), isNotNull);
+    });
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  group('Menu', () {
+    final foods = <Map<String, dynamic>>[
+      {'name': 'Cheese Burger', 'category': 'Burgers', 'price': '250', 'average_rating': 4.0, 'review_count': 3},
+      {'name': 'Doro Wat', 'category': 'ethiopian', 'price': '400', 'average_rating': 4.8, 'review_count': 10},
+      {'name': 'Tibs', 'category': 'Ethiopian', 'price': '350', 'average_rating': null, 'review_count': 0},
+    ];
+
+    test('lists each category once, case-insensitively', () {
+      expect(Menu.categoriesOf(foods), ['Burgers', 'ethiopian']);
+    });
+
+    test('filters by category and search text', () {
+      expect(Menu.filter(foods, category: 'Ethiopian').length, 2);
+      expect(Menu.filter(foods, query: 'burger').single['name'], 'Cheese Burger');
+      expect(Menu.filter(foods).length, 3);
+    });
+
+    test('sorts best rated first', () {
+      final sorted = [...foods]..sort(Menu.byPopularity);
+      expect(sorted.map((f) => f['name']), ['Doro Wat', 'Cheese Burger', 'Tibs']);
+    });
   });
 }

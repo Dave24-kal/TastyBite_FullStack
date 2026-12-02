@@ -18,3 +18,6 @@ frontend/restourant_app/.flutter-plugins-dependencies
 
 # OS
 .DS_Store
+# Local Python environment copies
+backend/.venv_backup/
+backend/.venv_py312_broken/

@@ -30,6 +30,14 @@ class ApiClient {
 
   static final ApiClient instance = ApiClient._();
 
+  /// Called when the server rejects the saved token (it expired or the
+  /// account was disabled). main.dart signs the user out and returns them to
+  /// the welcome screen.
+  static VoidCallback? onSessionExpired;
+
+  /// Lets services that make their own HTTP calls report an expired session.
+  static void reportSessionExpired() => onSessionExpired?.call();
+
   static const Duration _timeout = Duration(seconds: 15);
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
 
@@ -103,6 +111,10 @@ class ApiClient {
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return data;
+    }
+
+    if (auth && response.statusCode == 401) {
+      reportSessionExpired();
     }
 
     throw ApiException(

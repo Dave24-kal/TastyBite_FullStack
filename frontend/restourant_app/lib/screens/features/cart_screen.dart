@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/config/api_config.dart';
 import '../../providers/cart_provider.dart';
+import '../../widgets/sign_in_prompt.dart';
 import 'checkout_screen.dart';
 
 class CartScreen extends StatelessWidget {
@@ -201,7 +202,16 @@ class CartScreen extends StatelessWidget {
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton(
-                            onPressed: () {
+                            onPressed: () async {
+                              if (!await ensureSignedIn(
+                                context,
+                                reason:
+                                    'Sign in to place your order. Your cart will be kept.',
+                              )) {
+                                return;
+                              }
+                              if (!context.mounted) return;
+
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
@@ -209,7 +219,7 @@ class CartScreen extends StatelessWidget {
                                 ),
                               );
                             },
-                            
+
                             style: ElevatedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(
                                 vertical: 16,

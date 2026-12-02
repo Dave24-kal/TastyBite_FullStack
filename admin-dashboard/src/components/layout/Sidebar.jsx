@@ -25,6 +25,10 @@ function Sidebar() {
   <NavLink to="/customers" className="nav-link">
     Customers
   </NavLink>
+
+  <NavLink to="/reviews" className="nav-link">
+    Reviews
+  </NavLink>
 </nav>
     </aside>
   )

@@ -315,6 +315,26 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       const SizedBox(height: 28),
 
                       Text(
+                        'Payment Method',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      // Cash on delivery is the only option until online
+                      // payment is integrated on the backend.
+                      const Card(
+                        child: ListTile(
+                          leading: Icon(Icons.payments_outlined),
+                          title: Text('Cash on delivery'),
+                          subtitle: Text('Pay the rider when your order arrives.'),
+                          trailing: Icon(Icons.check_circle, color: Colors.green),
+                        ),
+                      ),
+
+                      const SizedBox(height: 28),
+
+                      Text(
                         'Order Summary',
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
