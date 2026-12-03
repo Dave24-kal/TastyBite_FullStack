@@ -67,6 +67,14 @@ class Order(Base):
         server_default="pending",
     )
 
+    # The rider delivering this order (assigned by an admin), if any.
+    rider_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("riders.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -75,6 +83,11 @@ class Order(Base):
 
     user: Mapped["User"] = relationship(
         "User",
+    )
+
+    rider: Mapped["Rider | None"] = relationship(
+        "Rider",
+        lazy="selectin",
     )
 
     items: Mapped[list["OrderItem"]] = relationship(

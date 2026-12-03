@@ -6,14 +6,19 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import get_db
+from app.core.audit import record
 from app.core.dependencies import get_current_admin, get_current_user
+
 from app.models.food import Food
+from app.models.rider import Rider
+
 from app.models.order import Order, OrderItem
 from app.models.user import User
 from app.schemas.common import Page, PageParams, paginate
 from app.schemas.order_schema import (
     OrderCreate,
     OrderResponse,
+    OrderRiderUpdate,
     OrderStatus,
     OrderStatusUpdate,
 )
@@ -43,6 +48,12 @@ def create_order(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Food item {item_data.food_id} is unavailable",
+            )
+
+        if food.is_sold_out:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"{food.name} is sold out for today. Please remove it from your cart.",
             )
 
         unit_price = Decimal(str(food.price))
@@ -245,6 +256,8 @@ def update_order_status(
         )
 
     # Save the new status to the database.
+    record(db, current_admin, "order.status", "order", order.id,
+           f"Status {order.status} → {new_status}")
     order.status = new_status
 
     try:
@@ -311,4 +324,61 @@ def cancel_my_order(
         select(Order)
         .options(selectinload(Order.items).selectinload(OrderItem.food))
         .where(Order.id == order_id)
+    )
+
+
+FINAL_STATUSES = {"delivered", "cancelled"}
+
+
+@router.put(
+    "/{order_id}/rider",
+    response_model=OrderResponse,
+)
+def assign_rider(
+    order_id: int,
+    rider_data: OrderRiderUpdate,
+    db: Annotated[Session, Depends(get_db)],
+    current_admin: Annotated[User, Depends(get_current_admin)],
+):
+    """Admin: assign a delivery rider to an order, or unassign (rider_id null)."""
+    order = db.get(Order, order_id)
+
+    if order is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order not found",
+        )
+
+    if order.status in FINAL_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"This order is already {order.status}; its rider can't be changed.",
+        )
+
+    previous = order.rider.full_name if order.rider else None
+
+    if rider_data.rider_id is None:
+        order.rider_id = None
+        details = f"Rider {previous} unassigned" if previous else "No rider"
+    else:
+        rider = db.get(Rider, rider_data.rider_id)
+        if rider is None or not rider.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Choose an active rider.",
+            )
+        order.rider_id = rider.id
+        details = (
+            f"Rider {previous} → {rider.full_name}" if previous
+            else f"Rider {rider.full_name} assigned"
+        )
+
+    record(db, current_admin, "order.rider", "order", order.id, details)
+    db.commit()
+
+    return db.scalar(
+        select(Order)
+        .options(selectinload(Order.items).selectinload(OrderItem.food))
+        .where(Order.id == order_id)
+        .execution_options(populate_existing=True)
     )

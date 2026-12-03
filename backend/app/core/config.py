@@ -41,6 +41,10 @@ CORS_ORIGINS = [
     if origin.strip()
 ]
 
+# The restaurant's time zone: "today" for sold-out meals and the days in
+# sales reports follow this clock, not the server's.
+RESTAURANT_TIMEZONE = os.getenv("RESTAURANT_TIMEZONE", "Africa/Addis_Ababa")
+
 # Google sign-in: comma-separated OAuth client IDs whose ID tokens we accept.
 # Use the *Web* client ID (Android sends it as serverClientId, so its tokens
 # carry that audience too).

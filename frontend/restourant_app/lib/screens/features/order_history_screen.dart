@@ -448,6 +448,10 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                 Text(
                   'Payment: ${_paymentLabel(order['payment_method'])}',
                 ),
+                if (order['rider'] is Map)
+                  Text(
+                    'Rider: ${order['rider']['full_name']} · ${order['rider']['phone']}',
+                  ),
                 const SizedBox(height: 20),
                 const Text(
                   'Ordered Items',

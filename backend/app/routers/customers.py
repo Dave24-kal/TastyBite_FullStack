@@ -6,7 +6,9 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.audit import record
 from app.core.dependencies import get_current_admin
+
 from app.models.order import Order
 from app.models.user import User
 from app.schemas.common import Page, PageParams, paginate
@@ -146,6 +148,14 @@ def update_customer_status(
     Their order history is kept.
     """
     user, *_ = _get_customer_row(db, customer_id)  # 404s for admins too
+
+    if user.is_active != update.is_active:
+        record(
+            db, admin,
+            "customer.enable" if update.is_active else "customer.disable",
+            "customer", user.id,
+            f"{'Re-enabled' if update.is_active else 'Disabled'} {user.full_name} ({user.email})",
+        )
 
     user.is_active = update.is_active
     db.commit()

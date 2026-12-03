@@ -7,7 +7,9 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import get_db
+from app.core.audit import record
 from app.core.dependencies import get_current_admin
+
 from app.models.food import Food
 from app.models.review import Review
 from app.models.user import User
@@ -104,5 +106,10 @@ def delete_review(review_id: int, db: DB, admin: Admin):
             detail="Review not found",
         )
 
+    record(
+        db, admin, "review.delete", "review", review.id,
+        f"Deleted {review.user.full_name}'s {review.rating}-star review of "
+        f"{review.food.name}" + (f': "{review.comment[:80]}"' if review.comment else ""),
+    )
     db.delete(review)
     db.commit()

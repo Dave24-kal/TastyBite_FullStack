@@ -25,6 +25,11 @@ class FoodUpdate(BaseModel):
     image_url: str | None = None
     is_available: bool | None = None
 
+class FoodSoldOutUpdate(BaseModel):
+    # true = sold out for the rest of today; false = back on sale now.
+    sold_out: bool
+
+
 class FoodResponse(BaseModel):
     id: int
     name: str
@@ -33,6 +38,10 @@ class FoodResponse(BaseModel):
     category: str
     image_url: str | None
     is_available: bool
+    # "Sold out today": shown on the menu but can't be ordered until
+    # sold_out_until (the next midnight, restaurant time).
+    is_sold_out: bool = False
+    sold_out_until: datetime | None = None
     created_at: datetime
     # Filled in by app.core.ratings.attach_ratings (None = no reviews yet).
     average_rating: float | None = None

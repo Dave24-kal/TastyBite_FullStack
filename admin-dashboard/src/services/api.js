@@ -181,6 +181,15 @@ export function updateFoodAvailability(foodId, isAvailable) {
   })
 }
 
+/** soldOut true = sold out for the rest of today (back at midnight); false = on sale now. */
+export function setFoodSoldOut(foodId, soldOut) {
+  return request(`/foods/${foodId}/sold-out`, {
+    method: 'PUT',
+    body: { sold_out: soldOut },
+    fallbackError: 'Failed to update food.',
+  })
+}
+
 /** Uploads a photo and returns its image_url ("/uploads/foods/..."). */
 export async function uploadFoodImage(file) {
   const formData = new FormData()
@@ -218,6 +227,15 @@ export function getOrders({ page = 1, pageSize = 20, status, search, userId } = 
 
 export function getOrder(orderId) {
   return request(`/orders/${orderId}`, { fallbackError: 'Order not found.' })
+}
+
+/** riderId null = unassign. */
+export function assignRider(orderId, riderId) {
+  return request(`/orders/${orderId}/rider`, {
+    method: 'PUT',
+    body: { rider_id: riderId },
+    fallbackError: 'Failed to assign rider.',
+  })
 }
 
 export function updateOrderStatus(orderId, newStatus) {
@@ -296,4 +314,135 @@ export async function deleteReview(reviewId) {
 
 export function getDashboardStats() {
   return request('/admin/dashboard/stats', { fallbackError: 'Failed to fetch dashboard statistics.' })
+}
+
+/** { pending_orders, latest_order_id }, polled to notice new orders. */
+export function getOrderAlerts() {
+  return request('/admin/dashboard/alerts', { fallbackError: 'Failed to check for new orders.' })
+}
+
+// ---------------------------------------------------------------------------
+// Categories
+// ---------------------------------------------------------------------------
+
+/** [{ name, food_count, available_count }] */
+export function getCategorySummaries() {
+  return request('/admin/categories/', { fallbackError: 'Failed to fetch categories.' })
+}
+
+/** Renames (or, if toName exists, merges) a category on all its foods. */
+export function renameCategory(fromName, toName) {
+  return request('/admin/categories/rename', {
+    method: 'POST',
+    body: { from_name: fromName, to_name: toName },
+    fallbackError: 'Failed to rename category.',
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Riders
+// ---------------------------------------------------------------------------
+
+export function getRiders() {
+  return request('/admin/riders/', { fallbackError: 'Failed to fetch riders.' })
+}
+
+export function createRider(fullName, phone) {
+  return request('/admin/riders/', {
+    method: 'POST',
+    body: { full_name: fullName, phone },
+    fallbackError: 'Failed to add rider.',
+  })
+}
+
+export function updateRider(riderId, changes) {
+  return request(`/admin/riders/${riderId}`, {
+    method: 'PATCH',
+    body: changes,
+    fallbackError: 'Failed to update rider.',
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Administrators
+// ---------------------------------------------------------------------------
+
+export function getAdmins() {
+  return request('/admin/admins/', { fallbackError: 'Failed to fetch administrators.' })
+}
+
+/** Promotes an existing account by email, or creates one (fullName + password needed). */
+export function addAdmin({ email, fullName, password }) {
+  return request('/admin/admins/', {
+    method: 'POST',
+    body: { email, full_name: fullName || null, password: password || null },
+    fallbackError: 'Failed to add administrator.',
+  })
+}
+
+/** changes: { is_active } or { remove_admin: true } */
+export function updateAdmin(adminId, changes) {
+  return request(`/admin/admins/${adminId}`, {
+    method: 'PATCH',
+    body: changes,
+    fallbackError: 'Failed to update administrator.',
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Reports
+// ---------------------------------------------------------------------------
+
+export function getSalesReport(days = 30) {
+  return request(`/admin/reports/sales${queryString({ days })}`, {
+    fallbackError: 'Failed to load the sales report.',
+  })
+}
+
+/** Downloads the orders of the last `days` days as a CSV file. */
+export async function downloadOrdersCsv(days = 30) {
+  let response
+
+  try {
+    response = await fetch(`${API_BASE_URL}/admin/reports/orders.csv${queryString({ days })}`, {
+      headers: { Authorization: `Bearer ${getToken()}` },
+    })
+  } catch {
+    throw new Error('Could not reach the server. Is the backend running?')
+  }
+
+  if (!response.ok) {
+    throw new Error(`Export failed (${response.status}).`)
+  }
+
+  const disposition = response.headers.get('Content-Disposition') || ''
+  const filename = disposition.match(/filename="([^"]+)"/)?.[1] || 'tastybite-orders.csv'
+
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+// ---------------------------------------------------------------------------
+// Activity log
+// ---------------------------------------------------------------------------
+
+/** One page of admin activity. Filters: entityType, entityId, adminId, search. */
+export function getActivity({ page = 1, pageSize = 30, entityType, entityId, adminId, search } = {}) {
+  return request(
+    `/admin/activity/${queryString({
+      page,
+      page_size: pageSize,
+      entity_type: entityType === 'all' ? undefined : entityType,
+      entity_id: entityId,
+      admin_id: adminId,
+      search,
+    })}`,
+    { fallbackError: 'Failed to fetch the activity log.' },
+  )
 }

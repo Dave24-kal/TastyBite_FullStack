@@ -58,3 +58,19 @@ def get_dashboard_stats(
         "available_foods": available_foods,
         "pending_orders": pending_orders,
     }
+
+@router.get("/alerts")
+def get_order_alerts(
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    """
+    Admin: polled every few seconds by the dashboard to notice new orders.
+    latest_order_id grows whenever an order is placed.
+    """
+    return {
+        "pending_orders": db.scalar(
+            select(func.count()).select_from(Order).where(Order.status == "pending")
+        ),
+        "latest_order_id": db.scalar(select(func.max(Order.id))),
+    }

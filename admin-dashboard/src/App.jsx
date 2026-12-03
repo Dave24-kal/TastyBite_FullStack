@@ -15,17 +15,26 @@ import OrderDetails from './pages/OrderDetails'
 import Customers from './pages/Customers'
 import CustomerDetails from './pages/CustomerDetails'
 import Reviews from './pages/Reviews'
+import Categories from './pages/Categories'
+import Riders from './pages/Riders'
+import Reports from './pages/Reports'
+import ActivityLog from './pages/ActivityLog'
+import Admins from './pages/Admins'
+import { OrderAlertsProvider } from './components/OrderAlerts'
+
 
 function AdminLayout() {
   return (
-    <div className="app-layout">
-      <Sidebar />
+    <OrderAlertsProvider>
+      <div className="app-layout">
+        <Sidebar />
 
-      <div className="main-area">
-        <Header />
-        <Outlet />
+        <div className="main-area">
+          <Header />
+          <Outlet />
+        </div>
       </div>
-    </div>
+    </OrderAlertsProvider>
   )
 }
 
@@ -48,6 +57,11 @@ function App() {
             <Route path="customers" element={<Customers />} />
             <Route path="customers/:customerId" element={<CustomerDetails />} />
             <Route path="reviews" element={<Reviews />} />
+            <Route path="categories" element={<Categories />} />
+            <Route path="riders" element={<Riders />} />
+            <Route path="reports" element={<Reports />} />
+            <Route path="activity" element={<ActivityLog />} />
+            <Route path="admins" element={<Admins />} />
           </Route>
         </Route>
       </Routes>

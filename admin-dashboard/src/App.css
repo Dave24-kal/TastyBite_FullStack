@@ -485,14 +485,17 @@
   background: #DC2626;
   color: white;
 }
+/* Kept a normal table cell (display: flex on a <td> breaks the row's
+   borders); the buttons sit inline with a gap between them. */
 .food-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  white-space: nowrap;
+}
+
+.food-actions > * + * {
+  margin-left: 8px;
 }
 
 .food-actions .delete-button {
-  margin-left: 0;
   white-space: nowrap;
 }
 
@@ -1156,4 +1159,212 @@
 
 .link-button:hover {
   color: var(--primary);
+}
+
+/* ==============================
+   ADMIN TOOLS
+============================== */
+
+/* Pending-orders count on the sidebar's Orders link */
+.nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nav-badge {
+  min-width: 22px;
+  padding: 2px 7px;
+  border-radius: 11px;
+  background: var(--error);
+  color: var(--white);
+  font-size: 12px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.nav-link.active .nav-badge {
+  background: var(--white);
+  color: var(--primary);
+}
+
+/* "New order" pop-up */
+.order-toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  max-width: 420px;
+  padding: 16px 20px;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-left: 5px solid var(--primary);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+  animation: toast-in 0.25s ease-out;
+}
+
+.order-toast p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.order-toast-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+@keyframes toast-in {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+}
+
+/* One-line forms (add rider, rename category, add admin) */
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.inline-form input {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 14px;
+  min-width: 200px;
+}
+
+.inline-form .muted-text {
+  flex-basis: 100%;
+}
+
+.order-detail-card + .recent-orders,
+.dashboard-content > .order-detail-card {
+  margin-top: 20px;
+}
+
+.availability-badge.sold-out {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+
+
+/* Order history timeline */
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.history-list li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.history-list li:last-child {
+  border-bottom: none;
+}
+
+.history-list li > span:first-child {
+  display: inline-block;
+  min-width: 190px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* Bar charts (Reports) */
+.bar-chart {
+  position: relative;
+  margin: 10px 0 6px;
+}
+
+.bar-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.bar-chart-bar {
+  fill: var(--primary);
+}
+
+.bar-chart-bar.is-active {
+  fill: #C2410C;
+}
+
+.bar-chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.bar-chart-baseline {
+  stroke: #9CA3AF;
+  stroke-width: 1;
+}
+
+.bar-chart-tick {
+  fill: var(--text-secondary);
+  font-size: 11px;
+}
+
+.bar-chart-value {
+  fill: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.bar-chart svg rect:focus {
+  outline: none;
+}
+
+.bar-chart svg rect:focus-visible {
+  outline: 2px solid var(--text-primary);
+}
+
+.bar-chart-tooltip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  background: var(--text-primary);
+  color: var(--white);
+  border-radius: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.bar-chart-tooltip strong {
+  font-size: 14px;
+}
+
+.bar-chart-empty {
+  margin: 16px 0;
+  padding: 32px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* .edit-button is also used on <button>s: drop the browser's default border. */
+button.edit-button {
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
 }

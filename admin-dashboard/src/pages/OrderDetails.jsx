@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { getOrder, resolveImageUrl, updateOrderStatus } from '../services/api'
+import { assignRider, getActivity, getOrder, getRiders, resolveImageUrl, updateOrderStatus } from '../services/api'
 const PAYMENT_LABELS = {
   cash_on_delivery: 'Cash on delivery',
 }
@@ -16,6 +16,50 @@ function OrderDetails() {
   const [updateError, setUpdateError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
 
+  const [riders, setRiders] = useState([])
+  const [riderChoice, setRiderChoice] = useState('')
+  const [riderSaving, setRiderSaving] = useState(false)
+  const [riderMessage, setRiderMessage] = useState('')
+  const [riderError, setRiderError] = useState('')
+
+  const [history, setHistory] = useState([])
+
+  async function loadHistory() {
+    try {
+      const page = await getActivity({ entityType: 'order', entityId: orderId, pageSize: 50 })
+      setHistory(page.items)
+    } catch {
+      setHistory([]) // the history is extra information; the page works without it
+    }
+  }
+
+  useEffect(() => {
+    getRiders()
+      .then(setRiders)
+      .catch(() => setRiders([]))
+    loadHistory()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderId])
+
+  async function handleAssignRider() {
+    setRiderSaving(true)
+    setRiderError('')
+    setRiderMessage('')
+
+    try {
+      const updated = await assignRider(order.id, riderChoice ? Number(riderChoice) : null)
+      setOrder(updated)
+      setRiderChoice(updated.rider ? String(updated.rider.id) : '')
+      setRiderMessage(updated.rider ? `${updated.rider.full_name} is delivering this order.` : 'Rider unassigned.')
+      loadHistory()
+    } catch (err) {
+      setRiderError(err.message)
+    } finally {
+      setRiderSaving(false)
+    }
+  }
+
+
   useEffect(() => {
     async function loadOrder() {
       try {
@@ -23,6 +67,7 @@ function OrderDetails() {
 
         setOrder(selectedOrder)
         setNewStatus(selectedOrder.status)
+        setRiderChoice(selectedOrder.rider ? String(selectedOrder.rider.id) : '')
       } catch (err) {
         setError(err.message)
       } finally {
@@ -60,6 +105,7 @@ async function handleStatusUpdate() {
     }))
 
     setSuccessMessage('Order status updated successfully!')
+    loadHistory()
   } catch (err) {
     setUpdateError(err.message)
   } finally {
@@ -192,6 +238,53 @@ async function handleStatusUpdate() {
   )}
 </section>
 
+      <section className="order-detail-card status-management">
+        <h3>Delivery Rider</h3>
+
+        {order.rider ? (
+          <p>
+            <strong>{order.rider.full_name}</strong> ·{' '}
+            <a href={`tel:${order.rider.phone}`}>{order.rider.phone}</a>
+          </p>
+        ) : (
+          <p className="muted-text">No rider assigned yet.</p>
+        )}
+
+        {['delivered', 'cancelled'].includes(order.status) ? (
+          <p className="muted-text">This order is {order.status}; its rider can no longer be changed.</p>
+        ) : (
+          <div className="status-update-controls">
+            <select value={riderChoice} onChange={(event) => setRiderChoice(event.target.value)}>
+              <option value="">No rider</option>
+              {riders
+                .filter((rider) => rider.is_active || rider.id === order.rider?.id)
+                .map((rider) => (
+                  <option key={rider.id} value={rider.id} disabled={!rider.is_active}>
+                    {rider.full_name}
+                    {rider.current_orders > 0 ? ` (${rider.current_orders} in progress)` : ' (free)'}
+                  </option>
+                ))}
+            </select>
+
+            <button
+              className="status-update-button"
+              onClick={handleAssignRider}
+              disabled={riderSaving || riderChoice === (order.rider ? String(order.rider.id) : '')}
+            >
+              {riderSaving ? 'Saving...' : order.rider ? 'Change Rider' : 'Assign Rider'}
+            </button>
+          </div>
+        )}
+
+        {riders.length === 0 && (
+          <p className="muted-text">
+            No riders yet. <Link to="/riders">Add riders</Link> to assign deliveries.
+          </p>
+        )}
+        {riderError && <p className="login-error">{riderError}</p>}
+        {riderMessage && <p className="status-success">{riderMessage}</p>}
+      </section>
+
       {/* Ordered Food Items */}
       <section className="order-detail-card order-items-section">
         <h3>Ordered Food Items</h3>
@@ -237,6 +330,22 @@ async function handleStatusUpdate() {
           <strong>Grand Total:</strong>
           <strong>{Number(order.total_amount).toFixed(2)} ETB</strong>
         </div>
+      </section>
+
+      <section className="order-detail-card">
+        <h3>Order History</h3>
+        <ul className="history-list">
+          <li>
+            <span>{new Date(order.created_at).toLocaleString()}</span>
+            Placed by {order.customer_name}
+          </li>
+          {[...history].reverse().map((entry) => (
+            <li key={entry.id}>
+              <span>{new Date(entry.created_at).toLocaleString()}</span>
+              {entry.details} <span className="muted-text">by {entry.admin_name}</span>
+            </li>
+          ))}
+        </ul>
       </section>
     </main>
   )

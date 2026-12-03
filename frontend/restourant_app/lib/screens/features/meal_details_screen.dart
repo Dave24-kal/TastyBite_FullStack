@@ -369,7 +369,9 @@ class _MealDetailsScreenState extends State<MealDetailsScreen> {
                     height: 54,
 
                     child: ElevatedButton.icon(
-                      onPressed: () {
+                      // "Sold out today": shown, but can't be ordered until
+                      // the restaurant restocks (automatically at midnight).
+                      onPressed: widget.meal['is_sold_out'] == true ? null : () {
   context.read<CartProvider>().addToCart(
     meal: widget.meal,
     quantity: _quantity,
@@ -386,8 +388,10 @@ class _MealDetailsScreenState extends State<MealDetailsScreen> {
 
                       icon: const Icon(Icons.shopping_cart_outlined),
 
-                      label: const Text(
-                        'Add to Cart',
+                      label: Text(
+                        widget.meal['is_sold_out'] == true
+                            ? 'Sold Out Today'
+                            : 'Add to Cart',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,

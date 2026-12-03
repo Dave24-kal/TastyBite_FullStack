@@ -5,6 +5,7 @@ import {
   getFoodCategories,
   getFoods,
   resolveImageUrl,
+  setFoodSoldOut,
   updateFoodAvailability,
 } from '../services/api'
 import Pagination from '../components/Pagination'
@@ -89,6 +90,22 @@ function FoodManagement() {
     setBusyFoodId(food.id)
     try {
       const updatedFood = await updateFoodAvailability(food.id, !food.is_available)
+
+      setData((previous) => ({
+        ...previous,
+        items: previous.items.map((item) => (item.id === food.id ? updatedFood : item)),
+      }))
+    } catch (err) {
+      alert(err.message)
+    } finally {
+      setBusyFoodId(null)
+    }
+  }
+
+  async function handleSoldOutChange(food) {
+    setBusyFoodId(food.id)
+    try {
+      const updatedFood = await setFoodSoldOut(food.id, !food.is_sold_out)
 
       setData((previous) => ({
         ...previous,
@@ -234,6 +251,28 @@ function FoodManagement() {
                   >
                     {food.is_available ? 'Mark Unavailable' : 'Make Available'}
                   </button>
+
+                  {food.is_available && (
+                    <>
+                      {food.is_sold_out && (
+                        <span className="availability-badge sold-out" title="Back on sale automatically at midnight">
+                          Sold out today
+                        </span>
+                      )}
+                      <button
+                        className="availability-button"
+                        onClick={() => handleSoldOutChange(food)}
+                        disabled={busyFoodId === food.id}
+                        title={
+                          food.is_sold_out
+                            ? 'Customers can order it again right away'
+                            : 'Customers see it but cannot order it until midnight'
+                        }
+                      >
+                        {food.is_sold_out ? 'Back on Sale' : 'Sold Out Today'}
+                      </button>
+                    </>
+                  )}
                 </td>
                 <td className="food-actions">
                   <Link to={`/foods/${food.id}/edit`} className="edit-button">

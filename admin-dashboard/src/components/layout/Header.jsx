@@ -1,4 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom'
+import { useOrderAlerts } from '../orderAlertsContext'
+
 
 // Title shown in the top bar for each section (matched by path prefix).
 const SECTION_TITLES = [
@@ -6,6 +8,11 @@ const SECTION_TITLES = [
   ['/orders', 'Order Management'],
   ['/customers', 'Customers'],
   ['/reviews', 'Reviews'],
+  ['/categories', 'Categories'],
+  ['/riders', 'Riders'],
+  ['/reports', 'Reports'],
+  ['/activity', 'Activity Log'],
+  ['/admins', 'Administrators'],
 ]
 
 function sectionTitle(pathname) {
@@ -16,6 +23,8 @@ function sectionTitle(pathname) {
 function Header() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const { muted, toggleMuted } = useOrderAlerts()
+
 
   // Get the logged-in administrator
   const savedUser = sessionStorage.getItem('admin_user')
@@ -37,6 +46,14 @@ function Header() {
       </div>
 
       <div className="admin-profile">
+        <button
+          className="secondary-button"
+          onClick={toggleMuted}
+          title="Play a sound when a new order arrives"
+        >
+          {muted ? '🔕 Order sound off' : '🔔 Order sound on'}
+        </button>
+
         <div className="admin-avatar">
           {admin?.full_name?.charAt(0).toUpperCase() || 'A'}
         </div>

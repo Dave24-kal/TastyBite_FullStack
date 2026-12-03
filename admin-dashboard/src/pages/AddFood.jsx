@@ -2,9 +2,13 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { createFood } from '../services/api'
 import ImageUploadField from '../components/ImageUploadField'
+import useCategoryOptions from '../hooks/useCategoryOptions'
+
 
 function AddFood() {
   const navigate = useNavigate()
+  const categoryOptions = useCategoryOptions()
+
 
   const [food, setFood] = useState({
     name: '',
@@ -109,6 +113,7 @@ function AddFood() {
           <input
             type="text"
             name="category"
+            list="category-options"
             value={food.category}
             onChange={handleChange}
             placeholder="Example: Fast Food"
@@ -116,6 +121,13 @@ function AddFood() {
             required
           />
         </div>
+
+        {/* Suggest existing categories so foods don't end up in "Pizza" and "pizza". */}
+        <datalist id="category-options">
+          {categoryOptions.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
 
         <ImageUploadField
           value={food.image_url}

@@ -53,6 +53,14 @@ class OrderItemResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+class RiderBrief(BaseModel):
+    id: int
+    full_name: str
+    phone: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class OrderResponse(BaseModel):
     id: int
     user_id: int
@@ -63,6 +71,8 @@ class OrderResponse(BaseModel):
     payment_method: str
     status: str
     created_at: datetime
+    # The delivery rider, once an admin has assigned one.
+    rider: RiderBrief | None = None
     items: list[OrderItemResponse]
 
     model_config = ConfigDict(from_attributes=True)
@@ -79,3 +89,8 @@ OrderStatus = Literal[
 
 class OrderStatusUpdate(BaseModel):
     status: OrderStatus
+
+
+class OrderRiderUpdate(BaseModel):
+    # null = unassign.
+    rider_id: int | None

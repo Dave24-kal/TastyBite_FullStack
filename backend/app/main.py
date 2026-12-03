@@ -16,7 +16,14 @@ from app.routers import (
     reviews,
     uploads,
 )
-from app.routers import admin_reviews
+from app.routers import (
+    activity,
+    admin_categories,
+    admin_reviews,
+    admins,
+    reports,
+    riders,
+)
 
 app = FastAPI(title="TastyBite API")
 
@@ -39,6 +46,12 @@ app.include_router(reviews.router)
 app.include_router(customers.router)
 app.include_router(uploads.router)
 app.include_router(admin_reviews.router)
+app.include_router(admins.router)
+app.include_router(admin_categories.router)
+app.include_router(riders.router)
+app.include_router(reports.router)
+app.include_router(activity.router)
+
 
 # Uploaded food photos, e.g. /uploads/foods/3f2a....jpg
 UPLOAD_ROOT.mkdir(parents=True, exist_ok=True)
